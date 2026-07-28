@@ -1,23 +1,15 @@
 'use client'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
-import { useEffect } from 'react'
+import { useEffect, useState, useRef } from 'react'
 
 const categoryColors = {
-  buraco: '#ef4444',
-  iluminacao: '#f59e0b',
-  lixo: '#84cc16',
-  vazamento: '#0ea5e9',
-  arvore: '#10b981',
-  sinalizacao: '#8b5cf6',
-  outro: '#6b7280',
+  buraco: '#ef4444', iluminacao: '#f59e0b', lixo: '#84cc16',
+  vazamento: '#0ea5e9', arvore: '#10b981', sinalizacao: '#8b5cf6', outro: '#6b7280',
 }
-
 const statusRing = {
-  'Em análise': '#f59e0b',
-  'Em andamento': '#3b82f6',
-  'Resolvido': '#10b981',
-  'Cancelado': '#6b7280',
+  'Em análise': '#f59e0b', 'Em andamento': '#3b82f6',
+  'Resolvido': '#10b981', 'Cancelado': '#6b7280',
 }
 
 function makeIcon(category, status) {
@@ -29,16 +21,37 @@ function makeIcon(category, status) {
 
 function FlyTo({ center }) {
   const map = useMap()
-  useEffect(() => {
-    if (center) map.flyTo(center, 14, { duration: 1 })
-  }, [center, map])
+  useEffect(() => { if (center) map.flyTo(center, 14, { duration: 1 }) }, [center, map])
   return null
 }
 
 export default function MapView({ issues = [], center = [-23.5505, -46.6333], zoom = 12, height = '500px', focusIssue = null }) {
+  const [mounted, setMounted] = useState(false)
+  const [mapKey] = useState(() => 'm-' + Math.random().toString(36).slice(2))
+  const mapRef = useRef(null)
+
+  useEffect(() => {
+    setMounted(true)
+    return () => {
+      if (mapRef.current) {
+        try { mapRef.current.remove() } catch (e) {}
+        mapRef.current = null
+      }
+    }
+  }, [])
+
+  if (!mounted) return <div style={{ height, width: '100%', borderRadius: 16, background: '#f1f5f9' }} />
+
   return (
     <div style={{ height, width: '100%', borderRadius: 16, overflow: 'hidden' }}>
-      <MapContainer center={center} zoom={zoom} scrollWheelZoom={true} style={{ height: '100%', width: '100%' }}>
+      <MapContainer
+        key={mapKey}
+        ref={mapRef}
+        center={center}
+        zoom={zoom}
+        scrollWheelZoom={true}
+        style={{ height: '100%', width: '100%' }}
+      >
         <TileLayer
           attribution='&copy; OpenStreetMap'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
