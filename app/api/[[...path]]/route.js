@@ -54,12 +54,61 @@ async function computeAchievements(db, user) {
   return { achievements: defs, stats: { total, resolved, commentsMade, likesReceived } }
 }
 
+// ---------- REWARDS CATALOG ----------
+const REWARDS = [
+  { id: 'r1', title: 'R$ 20 OFF no Supermercado Extra', category: 'supermercado', cost: 100, icon: '🛒', partner: 'Extra', description: 'Cupom de R$20 em compras acima de R$100', color: '#ef4444' },
+  { id: 'r2', title: 'R$ 50 OFF no Carrefour', category: 'supermercado', cost: 250, icon: '🛒', partner: 'Carrefour', description: 'Cupom de R$50 em compras acima de R$200', color: '#dc2626' },
+  { id: 'r3', title: '10% OFF em passagens LATAM', category: 'viagens', cost: 400, icon: '✈️', partner: 'LATAM', description: 'Desconto de 10% em passagens nacionais', color: '#0ea5e9' },
+  { id: 'r4', title: 'Diária grátis em pousadas', category: 'viagens', cost: 800, icon: '🏨', partner: 'Booking Local', description: '1 diária em pousadas parceiras', color: '#0891b2' },
+  { id: 'r5', title: 'Combo iFood R$ 30 OFF', category: 'alimentacao', cost: 150, icon: '🍔', partner: 'iFood', description: 'Desconto de R$30 em pedidos acima de R$60', color: '#f59e0b' },
+  { id: 'r6', title: 'Ingresso Cinemark 50% OFF', category: 'lazer', cost: 120, icon: '🎬', partner: 'Cinemark', description: 'Meia entrada em qualquer sessão', color: '#8b5cf6' },
+  { id: 'r7', title: 'R$ 40 OFF na Drogaria SP', category: 'farmacia', cost: 180, icon: '💊', partner: 'Drogaria SP', description: 'Desconto em medicamentos e cosméticos', color: '#10b981' },
+  { id: 'r8', title: 'Uber R$ 25 OFF (3 corridas)', category: 'transporte', cost: 90, icon: '🚗', partner: 'Uber', description: 'R$25 dividido em 3 corridas', color: '#111827' },
+  { id: 'r9', title: 'Netflix 1 mês grátis', category: 'lazer', cost: 300, icon: '🎥', partner: 'Netflix', description: 'Plano Padrão por 1 mês', color: '#dc2626' },
+  { id: 'r10', title: 'Amazon R$ 100 OFF', category: 'compras', cost: 500, icon: '📦', partner: 'Amazon', description: 'Desconto em compras acima de R$300', color: '#f97316' },
+  { id: 'r11', title: 'Spotify Premium 3 meses', category: 'lazer', cost: 200, icon: '🎵', partner: 'Spotify', description: 'Premium por 3 meses', color: '#059669' },
+  { id: 'r12', title: 'Livraria Cultura R$ 30 OFF', category: 'compras', cost: 130, icon: '📚', partner: 'Cultura', description: 'Desconto em livros e ebooks', color: '#a16207' },
+]
+
 // ---------------- ROUTES ----------------
 async function handleRoute(request, method, segments) {
   const db = await getDb()
   const path = '/' + segments.join('/')
 
   if (path === '/' || path === '/health') return ok({ ok: true, service: 'CIVU API' })
+
+  // ---------- REWARDS ----------
+  if (path === '/rewards' && method === 'GET') {
+    return ok({ rewards: REWARDS })
+  }
+  if (path === '/rewards/redeem' && method === 'POST') {
+    const { userId, rewardId } = await readBody(request)
+    if (!userId || !rewardId) return err('Dados incompletos')
+    const reward = REWARDS.find(r => r.id === rewardId)
+    if (!reward) return err('Recompensa não encontrada', 404)
+    const user = await db.collection('users').findOne({ id: userId })
+    if (!user) return err('Usuário não encontrado', 404)
+    if ((user.points || 0) < reward.cost) return err('Pontos insuficientes', 400)
+    const code = 'CIVU-' + uuidv4().slice(0, 8).toUpperCase()
+    const redemption = {
+      id: uuidv4(), userId, rewardId, code,
+      title: reward.title, partner: reward.partner, icon: reward.icon,
+      cost: reward.cost, category: reward.category,
+      redeemedAt: new Date().toISOString(),
+    }
+    await db.collection('redemptions').insertOne(redemption)
+    await db.collection('users').updateOne({ id: userId }, { $inc: { points: -reward.cost } })
+    const { _id, ...safe } = redemption
+    const newUser = await db.collection('users').findOne({ id: userId })
+    return ok({ redemption: safe, points: newUser.points })
+  }
+  if (path === '/redemptions' && method === 'GET') {
+    const url = new URL(request.url)
+    const userId = url.searchParams.get('userId')
+    if (!userId) return err('userId obrigatório')
+    const list = await db.collection('redemptions').find({ userId }).sort({ redeemedAt: -1 }).toArray()
+    return ok({ redemptions: list.map(({ _id, ...r }) => r) })
+  }
 
   // ---------- AUTH ----------
   if (path === '/auth/register' && method === 'POST') {

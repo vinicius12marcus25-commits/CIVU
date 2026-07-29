@@ -18,8 +18,10 @@ import {
   Home, PlusCircle, ListChecks, Users, LogOut, MapPin, Camera, Locate,
   AlertTriangle, Lightbulb, Trash2, Droplets, Trees, Signpost, HelpCircle,
   TrendingUp, CheckCircle2, Clock, Loader2, Search, Menu, Trophy, Shield,
-  Heart, MessageCircle, Send, Bell, User, Sparkles, Award, X, ImagePlus, Building2
+  Heart, MessageCircle, Send, Bell, User, Sparkles, Award, X, ImagePlus, Building2,
+  Eye, EyeOff, Settings, Gift, Ticket, Copy, Check
 } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false, loading: () => <div className="h-full w-full bg-muted animate-pulse rounded-2xl" /> })
 const LocationPicker = dynamic(() => import('@/components/LocationPicker'), { ssr: false, loading: () => <div className="h-[300px] w-full bg-muted animate-pulse rounded-xl" /> })
@@ -67,6 +69,7 @@ const fmtDateTime = (s) => new Date(s).toLocaleString('pt-BR', { day: '2-digit',
 function AuthScreen({ onAuth }) {
   const [mode, setMode] = useState('login')
   const [loading, setLoading] = useState(false)
+  const [showPwd, setShowPwd] = useState(false)
   const [form, setForm] = useState({ email: '', password: '', name: '', phone: '', city: '', state: '' })
 
   const submit = async (e) => {
@@ -89,8 +92,8 @@ function AuthScreen({ onAuth }) {
           CIVU
         </div>
         <div className="relative z-10 space-y-6 my-auto py-12">
-          <h1 className="text-4xl md:text-5xl font-bold leading-tight">Sua cidade,<br/>sua voz,<br/><span className="text-emerald-200">sua mudança.</span></h1>
-          <p className="text-lg text-white/90 max-w-md">Registre ocorrências, comente, curta e acompanhe a transformação da sua comunidade.</p>
+          <h1 className="text-4xl md:text-5xl font-bold leading-tight">Cidadania Inteligente<br/>para a<br/><span className="text-emerald-200">Vida Urbana.</span></h1>
+          <p className="text-lg text-white/90 max-w-md">Registre ocorrências, comente, curta, acumule pontos e troque por descontos em supermercados, viagens e mais.</p>
           <div className="flex flex-wrap gap-3 pt-2">
             {['Buracos', 'Iluminação', 'Lixo', 'Sinalização', 'Árvores'].map(t => <span key={t} className="px-3 py-1 rounded-full bg-white/20 backdrop-blur text-sm">{t}</span>)}
           </div>
@@ -118,7 +121,15 @@ function AuthScreen({ onAuth }) {
                 </>
               )}
               <div><Label>E-mail</Label><Input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
-              <div><Label>Senha</Label><Input type="password" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} /></div>
+              <div>
+                <Label>Senha</Label>
+                <div className="relative">
+                  <Input type={showPwd ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} className="pr-10" />
+                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'}>
+                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
               <Button type="submit" className="w-full h-11 text-base" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {mode === 'login' ? 'Entrar' : 'Cadastrar'}
@@ -598,6 +609,228 @@ function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatu
   )
 }
 
+// ================= REWARDS =================
+const REWARD_CATEGORIES = [
+  { value: 'all', label: 'Todas', emoji: '🎁' },
+  { value: 'supermercado', label: 'Supermercado', emoji: '🛒' },
+  { value: 'viagens', label: 'Viagens', emoji: '✈️' },
+  { value: 'alimentacao', label: 'Alimentação', emoji: '🍔' },
+  { value: 'lazer', label: 'Lazer', emoji: '🎬' },
+  { value: 'farmacia', label: 'Farmácia', emoji: '💊' },
+  { value: 'transporte', label: 'Transporte', emoji: '🚗' },
+  { value: 'compras', label: 'Compras', emoji: '📦' },
+]
+
+function RewardsView({ user, onUpdated }) {
+  const [rewards, setRewards] = useState([])
+  const [redemptions, setRedemptions] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [cat, setCat] = useState('all')
+  const [redeeming, setRedeeming] = useState(null)
+  const [justRedeemed, setJustRedeemed] = useState(null)
+  const [copied, setCopied] = useState(false)
+
+  const load = async () => {
+    try {
+      const [a, b] = await Promise.all([api('/rewards'), api('/redemptions?userId=' + user.id)])
+      setRewards(a.rewards); setRedemptions(b.redemptions)
+    } catch (e) { toast.error(e.message) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [])
+
+  const redeem = async (r) => {
+    if ((user.points || 0) < r.cost) return toast.error('Pontos insuficientes')
+    setRedeeming(r.id)
+    try {
+      const res = await api('/rewards/redeem', { method: 'POST', body: { userId: user.id, rewardId: r.id } })
+      onUpdated({ ...user, points: res.points })
+      setJustRedeemed(res.redemption)
+      load()
+      toast.success('Recompensa resgatada! 🎉')
+    } catch (e) { toast.error(e.message) }
+    finally { setRedeeming(null) }
+  }
+
+  const filtered = cat === 'all' ? rewards : rewards.filter(r => r.category === cat)
+  const points = user.points || 0
+
+  if (loading) return <Card><CardContent className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></CardContent></Card>
+
+  return (
+    <div className="space-y-6">
+      <div className="civu-gradient rounded-2xl p-6 md:p-8 text-white shadow-lg">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div className="text-white/80 text-sm flex items-center gap-1"><Gift className="h-4 w-4" /> Sua carteira CIVU</div>
+            <div className="text-4xl md:text-5xl font-bold mt-1">{points} <span className="text-2xl font-normal">pts</span></div>
+            <div className="text-white/90 mt-1 text-sm">Troque por descontos em parceiros</div>
+          </div>
+          <div className="text-right">
+            <div className="text-white/80 text-sm">Recompensas resgatadas</div>
+            <div className="text-3xl font-bold">{redemptions.length}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto pb-2">
+        {REWARD_CATEGORIES.map(c => (
+          <button key={c.value} onClick={() => setCat(c.value)}
+            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${cat === c.value ? 'bg-primary text-white' : 'bg-muted text-foreground hover:bg-accent'}`}>
+            <span className="mr-1">{c.emoji}</span> {c.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filtered.map(r => {
+          const canRedeem = points >= r.cost
+          return (
+            <Card key={r.id} className={`overflow-hidden transition ${canRedeem ? 'hover:shadow-lg' : 'opacity-70'}`}>
+              <div className="h-32 flex items-center justify-center text-6xl" style={{ background: `linear-gradient(135deg, ${r.color}22, ${r.color}44)` }}>
+                {r.icon}
+              </div>
+              <CardContent className="p-4 space-y-2">
+                <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: r.color }}>{r.partner}</div>
+                <h3 className="font-semibold leading-tight">{r.title}</h3>
+                <p className="text-xs text-muted-foreground line-clamp-2">{r.description}</p>
+                <div className="flex items-center justify-between pt-2 border-t">
+                  <div className="flex items-center gap-1 font-bold text-primary"><Trophy className="h-4 w-4" /> {r.cost} pts</div>
+                  <Button size="sm" disabled={!canRedeem || redeeming === r.id} onClick={() => redeem(r)}>
+                    {redeeming === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : (canRedeem ? 'Resgatar' : 'Insuficiente')}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </div>
+
+      {redemptions.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="h-5 w-5 text-primary" /> Meus Cupons</CardTitle><CardDescription>Códigos resgatados — use nos parceiros</CardDescription></CardHeader>
+          <CardContent>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {redemptions.map(r => (
+                <div key={r.id} className="p-3 border rounded-lg bg-emerald-50 border-emerald-200">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-2xl">{r.icon}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold text-sm truncate">{r.title}</div>
+                      <div className="text-xs text-muted-foreground">{r.partner} · {fmtDate(r.redeemedAt)}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 bg-white p-2 rounded border border-emerald-300">
+                    <code className="text-sm font-mono font-bold flex-1">{r.code}</code>
+                    <button onClick={() => { navigator.clipboard.writeText(r.code); toast.success('Código copiado!') }} className="text-primary hover:text-primary/80 p-1">
+                      <Copy className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={!!justRedeemed} onOpenChange={(o) => !o && setJustRedeemed(null)}>
+        <DialogContent className="max-w-sm">
+          <div className="text-center py-4">
+            <div className="text-6xl mb-3 animate-float">{justRedeemed?.icon}</div>
+            <DialogTitle className="text-2xl">Parabéns! 🎉</DialogTitle>
+            <DialogDescription className="mt-2">Você resgatou <b>{justRedeemed?.title}</b></DialogDescription>
+            <div className="mt-4 p-4 bg-emerald-50 border-2 border-dashed border-emerald-400 rounded-lg">
+              <div className="text-xs text-muted-foreground mb-1">Seu código:</div>
+              <div className="text-2xl font-mono font-bold text-emerald-700">{justRedeemed?.code}</div>
+            </div>
+            <Button className="mt-4 w-full" onClick={() => { navigator.clipboard.writeText(justRedeemed?.code || ''); setCopied(true); setTimeout(() => setCopied(false), 2000) }}>
+              {copied ? <><Check className="h-4 w-4 mr-1" /> Copiado!</> : <><Copy className="h-4 w-4 mr-1" /> Copiar código</>}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ================= SETTINGS =================
+function SettingsView({ user, onLogout }) {
+  const [prefs, setPrefs] = useState(() => {
+    if (typeof window === 'undefined') return { notifStatus: true, notifComments: true, notifRewards: true, publicProfile: true, showLocation: true, language: 'pt-BR' }
+    try { return JSON.parse(localStorage.getItem('civu_prefs') || '{}') } catch { return {} }
+  })
+  const set = (k, v) => {
+    const next = { ...prefs, [k]: v }
+    setPrefs(next)
+    localStorage.setItem('civu_prefs', JSON.stringify(next))
+    toast.success('Preferência salva')
+  }
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-primary" /> Notificações</CardTitle><CardDescription>Escolha o que quer receber</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <SettingRow label="Mudanças de status" desc="Ser avisado quando o status da sua ocorrência mudar" checked={prefs.notifStatus !== false} onChange={v => set('notifStatus', v)} />
+          <SettingRow label="Novos comentários" desc="Receber notificação quando comentarem em suas ocorrências" checked={prefs.notifComments !== false} onChange={v => set('notifComments', v)} />
+          <SettingRow label="Recompensas e promoções" desc="Novas ofertas de parceiros" checked={prefs.notifRewards !== false} onChange={v => set('notifRewards', v)} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /> Privacidade</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <SettingRow label="Perfil público" desc="Permitir que outros cidadãos vejam seu nome nas ocorrências" checked={prefs.publicProfile !== false} onChange={v => set('publicProfile', v)} />
+          <SettingRow label="Mostrar localização exata" desc="Exibir coordenadas precisas ou apenas região" checked={prefs.showLocation !== false} onChange={v => set('showLocation', v)} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Idioma</CardTitle></CardHeader>
+        <CardContent>
+          <Select value={prefs.language || 'pt-BR'} onValueChange={v => set('language', v)}>
+            <SelectTrigger className="max-w-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pt-BR">🇧🇷 Português (Brasil)</SelectItem>
+              <SelectItem value="en-US">🇺🇸 English (US)</SelectItem>
+              <SelectItem value="es">🇪🇸 Español</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground mt-2">Tradução completa disponível em breve.</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Sobre</CardTitle></CardHeader>
+        <CardContent className="text-sm text-muted-foreground space-y-1">
+          <p><b>CIVU</b> · Cidadania Inteligente para a Vida Urbana</p>
+          <p>Conta: <span className="font-mono">{user.email}</span></p>
+          <p>Versão 2.1.0</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-destructive">Zona de perigo</CardTitle></CardHeader>
+        <CardContent>
+          <Button variant="destructive" onClick={onLogout}><LogOut className="h-4 w-4 mr-2" /> Sair da conta</Button>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function SettingRow({ label, desc, checked, onChange }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex-1">
+        <div className="font-medium text-sm">{label}</div>
+        <div className="text-xs text-muted-foreground">{desc}</div>
+      </div>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </div>
+  )
+}
+
 // ================= DASHBOARD =================
 function Dashboard({ user, onLogout, onUserUpdated }) {
   const [view, setView] = useState('home')
@@ -639,7 +872,9 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
     { id: 'mine', label: 'Minhas Ocorrências', icon: ListChecks },
     { id: 'feed', label: 'Feed da Comunidade', icon: Users },
     { id: 'improvements', label: 'Melhorias', icon: Sparkles },
+    { id: 'rewards', label: 'Resgatar Pontos', icon: Gift },
     { id: 'profile', label: 'Perfil', icon: User },
+    { id: 'settings', label: 'Configurações', icon: Settings },
   ]
   const level = user.level || { name: 'Cidadão', color: '#3b82f6', tier: 1 }
 
@@ -721,7 +956,9 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
           {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} />}
           {view === 'feed' && <FeedView issues={filtered} user={user} search={search} setSearch={setSearch} filterCat={filterCat} setFilterCat={setFilterCat} onOpen={setDetail} />}
           {view === 'improvements' && <ImprovementsView onOpen={setDetail} />}
+          {view === 'rewards' && <RewardsView user={user} onUpdated={onUserUpdated} />}
           {view === 'profile' && <ProfileView user={user} onUpdated={onUserUpdated} />}
+          {view === 'settings' && <SettingsView user={user} onLogout={onLogout} />}
         </main>
       </div>
 
