@@ -1224,13 +1224,6 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
           </nav>
         </div>
         <div className="absolute bottom-0 left-0 right-0 p-6 border-t border-white/20">
-          <div className="flex items-center gap-3 mb-3">
-            <Avatar><AvatarFallback className="bg-white/20 text-white">{user.name?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
-            <div className="min-w-0">
-              <div className="font-semibold truncate">{user.name}</div>
-              <div className="text-xs text-white/80 flex items-center gap-1"><Trophy className="h-3 w-3" /> {user.points || 0} pts · {level.name}</div>
-            </div>
-          </div>
           <Button variant="ghost" onClick={onLogout} className="w-full text-white hover:bg-white/20 justify-start">
             <LogOut className="mr-2 h-4 w-4" /> Sair
           </Button>
