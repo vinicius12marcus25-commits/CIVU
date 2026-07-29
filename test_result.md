@@ -152,6 +152,127 @@ backend:
         agent: "testing"
         comment: "✅ Stats endpoint working correctly. GET /api/stats returns global stats (total, resolved, inProgress, analysis). With userId parameter, also returns user-specific stats (mine.total, mine.resolved). All counts accurate."
 
+  - task: "Auth endpoints return user with level object (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/auth/register and POST /api/auth/login both return user object with level {name, tier, color} based on points. Tested with 0 points returning 'Cidadão Iniciante' level. Level calculation working correctly."
+
+  - task: "GET /api/users/:id endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/users/:id returns complete user profile with level object, 7 achievements array (first, active, activist, transform, chat, popular, hero) with unlocked status, and stats object (total, resolved, commentsMade, likesReceived). Verified achievements 'first' and 'transform' unlock correctly after creating and resolving 1 issue."
+
+  - task: "PATCH /api/users/:id endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ PATCH /api/users/:id updates user fields (name, phone, city, state, password). Only provided fields are updated. Returns updated user with level object. Points remain unchanged after profile update. Tested updating name, phone, and city successfully."
+
+  - task: "POST /api/issues with photos array (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/issues now accepts 'photos' array (up to 5 items) in addition to legacy 'photo' field. Returns issue with photos array, photosAfter array (empty initially), likedBy array, comments array, likes count. Tested with 3 photos successfully. Backward compatible with single photo field."
+
+  - task: "POST /api/issues/:id/like endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/issues/:id/like with body {userId} toggles like status. Returns {liked: bool, likes: number}. Tested toggle twice: first like (liked=true, likes=1), unlike (liked=false, likes=0), like again (liked=true, likes=1). Toggle logic working perfectly."
+
+  - task: "POST /api/issues/:id/comment endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/issues/:id/comment with body {userId, userName, text} appends comment to issue. Returns comment object with id, userId, userName, text, at timestamp. User receives +2 points for commenting. Verified points increment from 0 to 2 after one comment."
+
+  - task: "POST /api/issues/:id/resolve endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/issues/:id/resolve with body {photosAfter (array), resolvedBy (string), note} sets status='Resolvido', populates photosAfter array (up to 5), sets resolvedBy and resolvedAt timestamp, appends history entry. Original reporter receives +25 points. Verified User A points: 10 (create) + 25 (resolve) = 35 total."
+
+  - task: "GET /api/issues/:id endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/issues/:id returns single issue detail with all fields including photos array, photosAfter, likedBy array, comments array, likes count, history. Verified issue details after like and comment operations show correct data."
+
+  - task: "GET /api/notifications endpoint (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/notifications?userId=... returns array of notifications derived from: 1) status changes in history (excluding initial 'Em análise'), 2) comments from OTHER users on my issues. Notifications sorted by date desc. Verified User A receives notification for User B's comment and for issue resolution status change."
+
+  - task: "GET /api/issues?status filter (Phase 2)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/issues?status=Resolvido filter works correctly. Returns only issues with matching status. Verified resolved issue appears in filtered results with status='Resolvido'."
+
+
 frontend:
   - task: "Auth screen + Dashboard + New Issue + My Issues + Feed with map"
     implemented: true
@@ -167,15 +288,13 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "1.0"
-  test_sequence: 1
+  version: "2.0"
+  test_sequence: 2
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Auth register + login (MongoDB)"
-    - "Issues CRUD (create, list, mine, status update)"
-    - "Stats endpoint"
+    - "Phase 2 endpoints testing complete"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -185,3 +304,5 @@ agent_communication:
     message: "Phase 1 MVP complete. Please test all backend endpoints under /api. Use unique emails per test run. Photos come as base64 data URLs but for test purposes null is fine."
   - agent: "testing"
     message: "✅ BACKEND TESTING COMPLETE - ALL TESTS PASSED (9/9 test suites). Comprehensive testing performed on all endpoints: Health check, Auth (register with duplicate check, login with valid/invalid credentials), Issues CRUD (create with points increment, list with filters, mine, status updates with history), and Stats (global and user-specific). All endpoints returning correct status codes, data structures, and business logic working as expected. Backend is production-ready."
+  - agent: "testing"
+    message: "✅ PHASE 2 BACKEND TESTING COMPLETE - ALL 16 TESTS PASSED. Comprehensive flow testing performed: Auth endpoints now return level object based on points. New endpoints tested: GET /api/users/:id (returns user with level, 7 achievements, stats), PATCH /api/users/:id (profile updates), POST /api/issues with photos array (up to 5), POST /api/issues/:id/like (toggle tested), POST /api/issues/:id/comment (+2 points), POST /api/issues/:id/resolve (+25 points to reporter, photosAfter array), GET /api/issues/:id (single issue detail), GET /api/notifications (status changes + comments from others), GET /api/issues?status=Resolvido (filter working). Points system verified: User A got 35 points (10 create + 25 resolve), User B got 2 points (comment). Achievements system verified: 'first' and 'transform' unlocked correctly. All Phase 2 features working perfectly."

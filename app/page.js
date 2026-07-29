@@ -10,12 +10,15 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Separator } from '@/components/ui/separator'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Progress } from '@/components/ui/progress'
 import { toast } from 'sonner'
 import {
   Home, PlusCircle, ListChecks, Users, LogOut, MapPin, Camera, Locate,
   AlertTriangle, Lightbulb, Trash2, Droplets, Trees, Signpost, HelpCircle,
-  TrendingUp, CheckCircle2, Clock, Loader2, Search, Menu, Trophy, Shield
+  TrendingUp, CheckCircle2, Clock, Loader2, Search, Menu, Trophy, Shield,
+  Heart, MessageCircle, Send, Bell, User, Sparkles, Award, X, ImagePlus, Building2
 } from 'lucide-react'
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false, loading: () => <div className="h-full w-full bg-muted animate-pulse rounded-2xl" /> })
@@ -31,7 +34,6 @@ const CATEGORIES = [
   { value: 'outro', label: 'Outro', icon: HelpCircle, color: 'text-gray-500 bg-gray-50' },
 ]
 const CAT_MAP = Object.fromEntries(CATEGORIES.map(c => [c.value, c]))
-
 const STATUS_STYLE = {
   'Em análise': 'bg-amber-100 text-amber-800 border-amber-200',
   'Em andamento': 'bg-blue-100 text-blue-800 border-blue-200',
@@ -41,8 +43,7 @@ const STATUS_STYLE = {
 
 function api(path, opts = {}) {
   return fetch('/api' + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...opts,
+    headers: { 'Content-Type': 'application/json' }, ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   }).then(async r => {
     const data = await r.json().catch(() => ({}))
@@ -51,20 +52,30 @@ function api(path, opts = {}) {
   })
 }
 
-// ---------------- AUTH SCREEN ----------------
+async function fileToDataUrl(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader()
+    r.onload = () => res(r.result); r.onerror = rej
+    r.readAsDataURL(file)
+  })
+}
+
+const fmtDate = (s) => new Date(s).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const fmtDateTime = (s) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+// ================= AUTH =================
 function AuthScreen({ onAuth }) {
   const [mode, setMode] = useState('login')
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState({ email: '', password: '', name: '', phone: '', city: '', state: '' })
 
   const submit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
+    e.preventDefault(); setLoading(true)
     try {
       const endpoint = mode === 'login' ? '/auth/login' : '/auth/register'
       const { user } = await api(endpoint, { method: 'POST', body: form })
       localStorage.setItem('civu_user', JSON.stringify(user))
-      toast.success(mode === 'login' ? 'Bem-vindo de volta!' : 'Cadastro realizado com sucesso!')
+      toast.success(mode === 'login' ? 'Bem-vindo de volta!' : 'Cadastro realizado!')
       onAuth(user)
     } catch (e) { toast.error(e.message) }
     finally { setLoading(false) }
@@ -73,72 +84,41 @@ function AuthScreen({ onAuth }) {
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
       <div className="civu-gradient md:w-1/2 p-8 md:p-12 flex flex-col justify-between text-white relative overflow-hidden">
-        <div className="relative z-10">
-          <div className="flex items-center gap-2 text-2xl font-bold">
-            <div className="h-10 w-10 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center">
-              <MapPin className="h-6 w-6" />
-            </div>
-            CIVU
-          </div>
+        <div className="relative z-10 flex items-center gap-2 text-2xl font-bold">
+          <div className="h-10 w-10 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center"><MapPin className="h-6 w-6" /></div>
+          CIVU
         </div>
         <div className="relative z-10 space-y-6 my-auto py-12">
-          <h1 className="text-4xl md:text-5xl font-bold leading-tight">
-            Sua cidade,<br/>sua voz,<br/><span className="text-emerald-200">sua mudança.</span>
-          </h1>
-          <p className="text-lg text-white/90 max-w-md">
-            Registre ocorrências urbanas, acompanhe o progresso e ajude a transformar sua comunidade.
-          </p>
+          <h1 className="text-4xl md:text-5xl font-bold leading-tight">Sua cidade,<br/>sua voz,<br/><span className="text-emerald-200">sua mudança.</span></h1>
+          <p className="text-lg text-white/90 max-w-md">Registre ocorrências, comente, curta e acompanhe a transformação da sua comunidade.</p>
           <div className="flex flex-wrap gap-3 pt-2">
-            {['Buracos', 'Iluminação', 'Lixo', 'Sinalização'].map(t => (
-              <span key={t} className="px-3 py-1 rounded-full bg-white/20 backdrop-blur text-sm">{t}</span>
-            ))}
+            {['Buracos', 'Iluminação', 'Lixo', 'Sinalização', 'Árvores'].map(t => <span key={t} className="px-3 py-1 rounded-full bg-white/20 backdrop-blur text-sm">{t}</span>)}
           </div>
         </div>
         <div className="relative z-10 text-sm text-white/70">© CIVU · Cidadania Urbana Colaborativa</div>
         <div className="absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute top-10 -left-20 h-64 w-64 rounded-full bg-emerald-300/20 blur-3xl" />
       </div>
-
       <div className="md:w-1/2 flex items-center justify-center p-6 md:p-12 bg-background">
         <Card className="w-full max-w-md border-0 shadow-none">
           <CardHeader>
             <CardTitle className="text-2xl">{mode === 'login' ? 'Entrar' : 'Criar conta'}</CardTitle>
-            <CardDescription>
-              {mode === 'login' ? 'Acesse sua conta para continuar' : 'Preencha seus dados para se juntar à comunidade'}
-            </CardDescription>
+            <CardDescription>{mode === 'login' ? 'Acesse sua conta para continuar' : 'Junte-se à sua comunidade'}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={submit} className="space-y-4">
               {mode === 'register' && (
                 <>
-                  <div>
-                    <Label>Nome completo</Label>
-                    <Input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-                  </div>
+                  <div><Label>Nome completo</Label><Input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label>Telefone</Label>
-                      <Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="(11) 99999-9999" />
-                    </div>
-                    <div>
-                      <Label>Estado</Label>
-                      <Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="SP" maxLength={2} />
-                    </div>
+                    <div><Label>Telefone</Label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="(11) 99999-9999" /></div>
+                    <div><Label>Estado</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="SP" maxLength={2} /></div>
                   </div>
-                  <div>
-                    <Label>Cidade</Label>
-                    <Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="São Paulo" />
-                  </div>
+                  <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="São Paulo" /></div>
                 </>
               )}
-              <div>
-                <Label>E-mail</Label>
-                <Input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
-              </div>
-              <div>
-                <Label>Senha</Label>
-                <Input type="password" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} />
-              </div>
+              <div><Label>E-mail</Label><Input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+              <div><Label>Senha</Label><Input type="password" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} /></div>
               <Button type="submit" className="w-full h-11 text-base" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {mode === 'login' ? 'Entrar' : 'Cadastrar'}
@@ -149,9 +129,6 @@ function AuthScreen({ onAuth }) {
                   {mode === 'login' ? 'Cadastre-se' : 'Entrar'}
                 </button>
               </div>
-              <div className="text-xs text-center text-muted-foreground pt-2">
-                Login social (Google, Microsoft, Apple) chega na próxima atualização 🚀
-              </div>
             </form>
           </CardContent>
         </Card>
@@ -160,14 +137,11 @@ function AuthScreen({ onAuth }) {
   )
 }
 
-// ---------------- NEW ISSUE FORM ----------------
+// ================= NEW ISSUE (multi-photo) =================
 function NewIssueForm({ user, onCreated }) {
-  const [form, setForm] = useState({
-    title: '', description: '', category: 'buraco', address: '',
-    city: user.city || '', state: user.state || '',
-  })
+  const [form, setForm] = useState({ title: '', description: '', category: 'buraco', address: '', city: user.city || '', state: user.state || '' })
   const [pos, setPos] = useState([-23.5505, -46.6333])
-  const [photo, setPhoto] = useState(null)
+  const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(false)
 
   const useGPS = () => {
@@ -178,27 +152,24 @@ function NewIssueForm({ user, onCreated }) {
     )
   }
 
-  const onPhoto = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (file.size > 3 * 1024 * 1024) return toast.error('Foto muito grande (máx. 3MB)')
-    const reader = new FileReader()
-    reader.onload = () => setPhoto(reader.result)
-    reader.readAsDataURL(file)
+  const onPhotos = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (photos.length + files.length > 5) return toast.error('Máx. 5 fotos')
+    const oversize = files.find(f => f.size > 3 * 1024 * 1024)
+    if (oversize) return toast.error('Foto muito grande (máx. 3MB cada)')
+    const dataUrls = await Promise.all(files.map(fileToDataUrl))
+    setPhotos([...photos, ...dataUrls])
   }
+  const removePhoto = (i) => setPhotos(photos.filter((_, idx) => idx !== i))
 
   const submit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
+    e.preventDefault(); setLoading(true)
     try {
-      const { issue } = await api('/issues', {
-        method: 'POST',
-        body: { ...form, userId: user.id, userName: user.name, lat: pos[0], lng: pos[1], photo }
-      })
+      await api('/issues', { method: 'POST', body: { ...form, userId: user.id, userName: user.name, lat: pos[0], lng: pos[1], photos } })
       toast.success('Ocorrência registrada! +10 pontos 🎉')
       setForm({ title: '', description: '', category: 'buraco', address: '', city: user.city || '', state: user.state || '' })
-      setPhoto(null)
-      onCreated(issue)
+      setPhotos([])
+      onCreated()
     } catch (e) { toast.error(e.message) }
     finally { setLoading(false) }
   }
@@ -207,7 +178,7 @@ function NewIssueForm({ user, onCreated }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-2xl flex items-center gap-2"><PlusCircle className="text-primary" /> Nova Ocorrência</CardTitle>
-        <CardDescription>Relate um problema urbano em segundos. Sua contribuição vale +10 pontos.</CardDescription>
+        <CardDescription>Relate um problema urbano. Até 5 fotos, +10 pontos por registro.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid md:grid-cols-2 gap-6">
@@ -217,46 +188,34 @@ function NewIssueForm({ user, onCreated }) {
               <Select value={form.category} onValueChange={v => setForm({ ...form, category: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {CATEGORIES.map(c => (
-                    <SelectItem key={c.value} value={c.value}>
-                      <div className="flex items-center gap-2"><c.icon className="h-4 w-4" /> {c.label}</div>
-                    </SelectItem>
-                  ))}
+                  {CATEGORIES.map(c => <SelectItem key={c.value} value={c.value}><div className="flex items-center gap-2"><c.icon className="h-4 w-4" /> {c.label}</div></SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label>Título</Label>
-              <Input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Ex: Buraco grande na Av. Paulista" />
-            </div>
-            <div>
-              <Label>Descrição</Label>
-              <Textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Detalhe o problema..." rows={3} />
-            </div>
-            <div>
-              <Label>Endereço</Label>
-              <Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Rua, nº, bairro" />
-            </div>
+            <div><Label>Título</Label><Input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Ex: Buraco na Av. Paulista" /></div>
+            <div><Label>Descrição</Label><Textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} /></div>
+            <div><Label>Endereço</Label><Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Rua, nº, bairro" /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Cidade</Label>
-                <Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} />
-              </div>
-              <div>
-                <Label>Estado</Label>
-                <Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} maxLength={2} />
-              </div>
+              <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} /></div>
+              <div><Label>Estado</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} maxLength={2} /></div>
             </div>
             <div>
-              <Label className="mb-2 block">Foto</Label>
-              <div className="flex items-center gap-3">
-                <label className="flex-1 cursor-pointer border-2 border-dashed rounded-lg p-4 flex items-center gap-2 hover:bg-accent transition">
-                  <Camera className="h-5 w-5 text-primary" />
-                  <span className="text-sm">{photo ? 'Foto adicionada ✓' : 'Adicionar foto'}</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
-                </label>
+              <Label className="mb-2 block">Fotos ({photos.length}/5)</Label>
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                {photos.map((p, i) => (
+                  <div key={i} className="relative aspect-square">
+                    <img src={p} alt="" className="w-full h-full object-cover rounded-lg" />
+                    <button type="button" onClick={() => removePhoto(i)} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full p-0.5"><X className="h-3 w-3" /></button>
+                  </div>
+                ))}
+                {photos.length < 5 && (
+                  <label className="aspect-square cursor-pointer border-2 border-dashed rounded-lg flex flex-col items-center justify-center hover:bg-accent transition">
+                    <ImagePlus className="h-6 w-6 text-primary" />
+                    <span className="text-[10px] mt-1">Adicionar</span>
+                    <input type="file" accept="image/*" multiple className="hidden" onChange={onPhotos} />
+                  </label>
+                )}
               </div>
-              {photo && <img src={photo} alt="preview" className="mt-3 rounded-lg max-h-40 object-cover" />}
             </div>
           </div>
           <div className="space-y-3">
@@ -265,7 +224,7 @@ function NewIssueForm({ user, onCreated }) {
               <Button type="button" variant="outline" size="sm" onClick={useGPS}><Locate className="mr-1 h-4 w-4" /> Usar GPS</Button>
             </div>
             <LocationPicker value={pos} onChange={setPos} />
-            <p className="text-xs text-muted-foreground">📍 Clique no mapa para ajustar. Coordenadas: {pos[0].toFixed(4)}, {pos[1].toFixed(4)}</p>
+            <p className="text-xs text-muted-foreground">📍 Clique no mapa para ajustar. Coords: {pos[0].toFixed(4)}, {pos[1].toFixed(4)}</p>
             <Button type="submit" className="w-full h-12 text-base mt-4" disabled={loading}>
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Registrar ocorrência
@@ -277,40 +236,401 @@ function NewIssueForm({ user, onCreated }) {
   )
 }
 
-// ---------------- DASHBOARD ----------------
-function Dashboard({ user, onLogout }) {
+// ================= ISSUE DETAIL DIALOG =================
+function IssueDetail({ issue, user, onClose, onChanged }) {
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [current, setCurrent] = useState(issue)
+  useEffect(() => { setCurrent(issue) }, [issue])
+  if (!current) return null
+  const cat = CAT_MAP[current.category] || CAT_MAP.outro
+  const liked = current.likedBy?.includes(user.id)
+  const photos = current.photos && current.photos.length ? current.photos : (current.photo ? [current.photo] : [])
+
+  const toggleLike = async () => {
+    try {
+      const r = await api(`/issues/${current.id}/like`, { method: 'POST', body: { userId: user.id } })
+      setCurrent({ ...current, likes: r.likes, likedBy: r.liked ? [...(current.likedBy || []), user.id] : (current.likedBy || []).filter(u => u !== user.id) })
+      onChanged?.()
+    } catch (e) { toast.error(e.message) }
+  }
+  const sendComment = async (e) => {
+    e.preventDefault(); if (!text.trim()) return
+    setSending(true)
+    try {
+      const r = await api(`/issues/${current.id}/comment`, { method: 'POST', body: { userId: user.id, userName: user.name, text: text.trim() } })
+      setCurrent({ ...current, comments: [...(current.comments || []), r.comment] })
+      setText(''); onChanged?.()
+    } catch (e) { toast.error(e.message) }
+    finally { setSending(false) }
+  }
+
+  return (
+    <Dialog open={!!issue} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <div className="flex items-center gap-2 mb-1">
+            <div className={`px-2 py-0.5 rounded-full text-xs font-medium ${cat.color}`}>{cat.label}</div>
+            <Badge variant="outline" className={STATUS_STYLE[current.status]}>{current.status}</Badge>
+          </div>
+          <DialogTitle>{current.title}</DialogTitle>
+          <DialogDescription className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {current.address || current.city} · {fmtDate(current.createdAt)}</DialogDescription>
+        </DialogHeader>
+
+        {photos.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {photos.map((p, i) => <img key={i} src={p} alt="" className="rounded-lg object-cover w-full h-40" />)}
+          </div>
+        )}
+        {current.description && <p className="text-sm text-muted-foreground">{current.description}</p>}
+
+        {current.status === 'Resolvido' && current.photosAfter?.length > 0 && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
+            <div className="text-sm font-semibold text-emerald-800 mb-2 flex items-center gap-1"><CheckCircle2 className="h-4 w-4" /> Resolvido {current.resolvedBy && `por ${current.resolvedBy}`}</div>
+            <div className="grid grid-cols-2 gap-2">
+              {current.photosAfter.map((p, i) => <img key={i} src={p} alt="" className="rounded-lg object-cover w-full h-32" />)}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 border-t pt-3">
+          <Button variant={liked ? 'default' : 'outline'} size="sm" onClick={toggleLike}>
+            <Heart className={`h-4 w-4 mr-1 ${liked ? 'fill-current' : ''}`} /> {current.likes || 0}
+          </Button>
+          <div className="text-sm text-muted-foreground flex items-center gap-1"><MessageCircle className="h-4 w-4" /> {(current.comments || []).length}</div>
+        </div>
+
+        {current.history?.length > 0 && (
+          <div className="space-y-2 border-t pt-3">
+            <div className="text-sm font-semibold">Histórico</div>
+            {current.history.map((h, i) => (
+              <div key={i} className="flex items-start gap-2 text-xs">
+                <div className="mt-1 h-2 w-2 rounded-full bg-primary shrink-0" />
+                <div><span className="font-semibold">{h.status}</span> · {fmtDateTime(h.at)} {h.note && `— ${h.note}`}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t pt-3 space-y-3">
+          <div className="text-sm font-semibold">Comentários ({(current.comments || []).length})</div>
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {(current.comments || []).map(c => (
+              <div key={c.id} className="flex items-start gap-2">
+                <Avatar className="h-7 w-7"><AvatarFallback className="text-xs bg-primary/10 text-primary">{c.userName?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
+                <div className="flex-1 bg-muted/50 rounded-lg p-2">
+                  <div className="text-xs font-semibold">{c.userName} · <span className="font-normal text-muted-foreground">{fmtDateTime(c.at)}</span></div>
+                  <div className="text-sm">{c.text}</div>
+                </div>
+              </div>
+            ))}
+            {(!current.comments || current.comments.length === 0) && <div className="text-xs text-muted-foreground italic">Seja o primeiro a comentar.</div>}
+          </div>
+          <form onSubmit={sendComment} className="flex gap-2">
+            <Input value={text} onChange={e => setText(e.target.value)} placeholder="Deixe um comentário..." />
+            <Button type="submit" disabled={sending || !text.trim()}><Send className="h-4 w-4" /></Button>
+          </form>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ================= RESOLVE DIALOG =================
+function ResolveDialog({ issue, onClose, onResolved }) {
+  const [photos, setPhotos] = useState([])
+  const [org, setOrg] = useState('')
+  const [note, setNote] = useState('')
+  const [loading, setLoading] = useState(false)
+  if (!issue) return null
+
+  const onFiles = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (photos.length + files.length > 5) return toast.error('Máx. 5 fotos')
+    const arr = await Promise.all(files.map(fileToDataUrl))
+    setPhotos([...photos, ...arr])
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    if (photos.length === 0) return toast.error('Adicione ao menos 1 foto do "depois"')
+    setLoading(true)
+    try {
+      await api(`/issues/${issue.id}/resolve`, { method: 'POST', body: { photosAfter: photos, resolvedBy: org, note } })
+      toast.success('Ocorrência resolvida! +25 pts 🎉')
+      onResolved()
+    } catch (e) { toast.error(e.message) }
+    finally { setLoading(false) }
+  }
+
+  return (
+    <Dialog open={!!issue} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Marcar como Resolvida</DialogTitle>
+          <DialogDescription>Envie foto(s) do "depois" para entrar na galeria de Melhorias.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-3">
+          <div>
+            <Label>Órgão / Responsável (opcional)</Label>
+            <Input value={org} onChange={e => setOrg(e.target.value)} placeholder="Ex: Prefeitura, CET, etc." />
+          </div>
+          <div>
+            <Label>Observação</Label>
+            <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Detalhes..." />
+          </div>
+          <div>
+            <Label className="mb-2 block">Fotos do depois ({photos.length}/5)</Label>
+            <div className="grid grid-cols-3 gap-2">
+              {photos.map((p, i) => (
+                <div key={i} className="relative aspect-square">
+                  <img src={p} className="w-full h-full object-cover rounded-lg" />
+                  <button type="button" onClick={() => setPhotos(photos.filter((_, x) => x !== i))} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full p-0.5"><X className="h-3 w-3" /></button>
+                </div>
+              ))}
+              {photos.length < 5 && (
+                <label className="aspect-square cursor-pointer border-2 border-dashed rounded-lg flex items-center justify-center hover:bg-accent">
+                  <ImagePlus className="h-6 w-6 text-primary" />
+                  <input type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
+                </label>
+              )}
+            </div>
+          </div>
+          <Button type="submit" className="w-full" disabled={loading}>
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Confirmar resolução
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ================= PROFILE VIEW =================
+function ProfileView({ user, onUpdated }) {
+  const [data, setData] = useState(null)
+  const [edit, setEdit] = useState({ name: user.name, phone: user.phone || '', city: user.city || '', state: user.state || '' })
+  const [pwd, setPwd] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const load = async () => {
+    try { const r = await api(`/users/${user.id}`); setData(r) } catch (e) { toast.error(e.message) }
+  }
+  useEffect(() => { load() }, [])
+
+  const save = async (e) => {
+    e.preventDefault(); setSaving(true)
+    try {
+      const body = { ...edit }; if (pwd) body.password = pwd
+      const { user: updated } = await api(`/users/${user.id}`, { method: 'PATCH', body })
+      localStorage.setItem('civu_user', JSON.stringify(updated))
+      onUpdated(updated); setPwd(''); toast.success('Perfil atualizado')
+      load()
+    } catch (e) { toast.error(e.message) }
+    finally { setSaving(false) }
+  }
+
+  if (!data) return <Card><CardContent className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></CardContent></Card>
+  const { user: u, achievements, stats } = data
+  const nextThreshold = u.level.tier === 4 ? 500 : (u.level.tier === 3 ? 500 : u.level.tier === 2 ? 200 : 50)
+  const prevThreshold = u.level.tier === 1 ? 0 : (u.level.tier === 2 ? 50 : u.level.tier === 3 ? 200 : 500)
+  const progress = u.level.tier === 4 ? 100 : Math.min(100, ((u.points - prevThreshold) / (nextThreshold - prevThreshold)) * 100)
+
+  return (
+    <div className="grid md:grid-cols-3 gap-6">
+      <Card className="md:col-span-1">
+        <CardContent className="pt-6 text-center">
+          <div className="mx-auto h-24 w-24 rounded-full civu-gradient flex items-center justify-center text-white text-4xl font-bold shadow-lg">
+            {u.name?.[0]?.toUpperCase()}
+          </div>
+          <h2 className="text-xl font-bold mt-4">{u.name}</h2>
+          <div className="text-sm text-muted-foreground">{u.city}{u.state && `, ${u.state}`}</div>
+          <div className="mt-4 p-3 rounded-lg" style={{ background: u.level.color + '15' }}>
+            <div className="flex items-center justify-center gap-2 font-semibold" style={{ color: u.level.color }}>
+              <Sparkles className="h-4 w-4" /> {u.level.name}
+            </div>
+            <div className="text-2xl font-bold mt-1" style={{ color: u.level.color }}>{u.points} pts</div>
+            {u.level.tier < 4 && (
+              <>
+                <Progress value={progress} className="mt-2 h-2" />
+                <div className="text-[11px] text-muted-foreground mt-1">{nextThreshold - u.points} pts para o próximo nível</div>
+              </>
+            )}
+          </div>
+          <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+            <div className="p-2 bg-muted rounded"><div className="text-lg font-bold">{stats.total}</div><div className="text-[10px] text-muted-foreground">Ocorrências</div></div>
+            <div className="p-2 bg-muted rounded"><div className="text-lg font-bold">{stats.resolved}</div><div className="text-[10px] text-muted-foreground">Resolvidas</div></div>
+            <div className="p-2 bg-muted rounded"><div className="text-lg font-bold">{stats.likesReceived}</div><div className="text-[10px] text-muted-foreground">Curtidas</div></div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="md:col-span-2 space-y-6">
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Award className="text-amber-500" /> Conquistas</CardTitle></CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {achievements.map(a => (
+                <div key={a.id} className={`p-3 rounded-lg border text-center transition ${a.unlocked ? 'bg-amber-50 border-amber-200' : 'bg-muted/50 opacity-50'}`}>
+                  <div className={`text-3xl ${a.unlocked ? 'animate-float' : 'grayscale'}`}>{a.emoji}</div>
+                  <div className="text-xs font-semibold mt-1">{a.label}</div>
+                  <div className="text-[10px] text-muted-foreground">{a.desc}</div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Editar dados</CardTitle></CardHeader>
+          <CardContent>
+            <form onSubmit={save} className="grid sm:grid-cols-2 gap-3">
+              <div><Label>Nome</Label><Input value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /></div>
+              <div><Label>Telefone</Label><Input value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} /></div>
+              <div><Label>Cidade</Label><Input value={edit.city} onChange={e => setEdit({ ...edit, city: e.target.value })} /></div>
+              <div><Label>Estado</Label><Input value={edit.state} onChange={e => setEdit({ ...edit, state: e.target.value })} maxLength={2} /></div>
+              <div className="sm:col-span-2"><Label>Nova senha (opcional)</Label><Input type="password" value={pwd} onChange={e => setPwd(e.target.value)} placeholder="Deixe em branco para manter" /></div>
+              <Button type="submit" disabled={saving} className="sm:col-span-2">
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar alterações
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+// ================= IMPROVEMENTS VIEW (before/after) =================
+function ImprovementsView({ onOpen }) {
+  const [items, setItems] = useState(null)
+  useEffect(() => {
+    api('/issues?status=Resolvido').then(r => setItems(r.issues)).catch(() => setItems([]))
+  }, [])
+  if (!items) return <Card><CardContent className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></CardContent></Card>
+  if (items.length === 0) return <Card><CardContent className="py-16 text-center text-muted-foreground"><Sparkles className="h-12 w-12 mx-auto mb-3 opacity-50" /><p>Nenhuma melhoria ainda. Vamos transformar a cidade juntos!</p></CardContent></Card>
+  return (
+    <div className="space-y-4">
+      <Card className="civu-gradient text-white border-0">
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-3">
+            <Sparkles className="h-8 w-8" />
+            <div>
+              <div className="text-2xl font-bold">{items.length} melhorias na sua cidade</div>
+              <div className="text-sm text-white/80">Veja o antes e o depois de cada transformação</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <div className="grid md:grid-cols-2 gap-4">
+        {items.map(i => {
+          const before = (i.photos && i.photos[0]) || i.photo
+          const after = i.photosAfter?.[0]
+          const cat = CAT_MAP[i.category] || CAT_MAP.outro
+          return (
+            <Card key={i.id} className="overflow-hidden hover:shadow-lg transition cursor-pointer" onClick={() => onOpen(i)}>
+              <div className="grid grid-cols-2">
+                <div className="relative">
+                  {before ? <img src={before} alt="antes" className="w-full h-48 object-cover" /> : <div className={`h-48 flex items-center justify-center ${cat.color}`}><cat.icon className="h-12 w-12 opacity-40" /></div>}
+                  <div className="absolute top-2 left-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded">ANTES</div>
+                </div>
+                <div className="relative">
+                  {after ? <img src={after} alt="depois" className="w-full h-48 object-cover" /> : <div className="h-48 flex items-center justify-center bg-emerald-50"><CheckCircle2 className="h-12 w-12 text-emerald-500" /></div>}
+                  <div className="absolute top-2 left-2 bg-emerald-500 text-white text-xs font-bold px-2 py-1 rounded">DEPOIS</div>
+                </div>
+              </div>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-1">
+                  <div className={`px-2 py-0.5 rounded-full text-xs font-medium ${cat.color}`}>{cat.label}</div>
+                  <Badge variant="outline" className={STATUS_STYLE['Resolvido']}>Resolvido</Badge>
+                </div>
+                <h3 className="font-semibold">{i.title}</h3>
+                <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><MapPin className="h-3 w-3" /> {i.address || i.city}</div>
+                {i.resolvedBy && <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Building2 className="h-3 w-3" /> {i.resolvedBy}</div>}
+                {i.resolvedAt && <div className="text-xs text-muted-foreground">Concluído em {fmtDate(i.resolvedAt)}</div>}
+              </CardContent>
+            </Card>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ================= ISSUE CARD =================
+function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatusChange }) {
+  const cat = CAT_MAP[issue.category] || CAT_MAP.outro
+  const Icon = cat.icon
+  const cover = (issue.photos && issue.photos[0]) || issue.photo
+  const liked = issue.likedBy?.includes(user.id)
+  return (
+    <Card className="overflow-hidden hover:shadow-lg transition cursor-pointer" onClick={() => onOpen(issue)}>
+      {cover ? <img src={cover} alt={issue.title} className="w-full h-48 object-cover" /> : (
+        <div className={`h-48 flex items-center justify-center ${cat.color}`}><Icon className="h-16 w-16 opacity-40" /></div>
+      )}
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <div className={`px-2 py-0.5 rounded-full text-xs font-medium ${cat.color}`}>{cat.label}</div>
+            </div>
+            <h3 className="font-semibold leading-tight">{issue.title}</h3>
+          </div>
+          <Badge variant="outline" className={STATUS_STYLE[issue.status]}>{issue.status}</Badge>
+        </div>
+        {issue.description && <p className="text-sm text-muted-foreground line-clamp-2">{issue.description}</p>}
+        <div className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" /> {issue.address || issue.city}</div>
+        <div className="flex items-center justify-between pt-2 border-t">
+          <div className="flex items-center gap-3 text-xs">
+            <span className={`flex items-center gap-1 ${liked ? 'text-red-500' : 'text-muted-foreground'}`}><Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} /> {issue.likes || 0}</span>
+            <span className="flex items-center gap-1 text-muted-foreground"><MessageCircle className="h-3.5 w-3.5" /> {(issue.comments || []).length}</span>
+          </div>
+          <div className="text-xs text-muted-foreground">{fmtDate(issue.createdAt)}</div>
+        </div>
+        {owner && issue.status !== 'Resolvido' && issue.status !== 'Cancelado' && (
+          <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
+            {issue.status === 'Em análise' && <Button size="sm" variant="outline" className="flex-1" onClick={() => onStatusChange(issue.id, 'Em andamento')}>Em andamento</Button>}
+            <Button size="sm" className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => onResolveClick(issue)}>Marcar resolvida</Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+// ================= DASHBOARD =================
+function Dashboard({ user, onLogout, onUserUpdated }) {
   const [view, setView] = useState('home')
   const [issues, setIssues] = useState([])
   const [myIssues, setMyIssues] = useState([])
   const [stats, setStats] = useState({ total: 0, resolved: 0, inProgress: 0, analysis: 0, mine: { total: 0, resolved: 0 } })
+  const [notifs, setNotifs] = useState([])
   const [search, setSearch] = useState('')
   const [filterCat, setFilterCat] = useState('all')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [detail, setDetail] = useState(null)
+  const [resolveTarget, setResolveTarget] = useState(null)
 
   const load = async () => {
     try {
-      const [a, b, c] = await Promise.all([
-        api('/issues'),
-        api('/issues/mine?userId=' + user.id),
-        api('/stats?userId=' + user.id),
+      const [a, b, c, d] = await Promise.all([
+        api('/issues'), api('/issues/mine?userId=' + user.id),
+        api('/stats?userId=' + user.id), api('/notifications?userId=' + user.id),
       ])
-      setIssues(a.issues); setMyIssues(b.issues); setStats(c)
+      setIssues(a.issues); setMyIssues(b.issues); setStats(c); setNotifs(d.notifications)
     } catch (e) { toast.error(e.message) }
   }
   useEffect(() => { load() }, [])
 
   const filtered = useMemo(() => issues.filter(i => {
     if (filterCat !== 'all' && i.category !== filterCat) return false
-    if (search && !(`${i.title} ${i.description} ${i.address} ${i.city}`.toLowerCase().includes(search.toLowerCase()))) return false
+    if (search && !`${i.title} ${i.description} ${i.address} ${i.city}`.toLowerCase().includes(search.toLowerCase())) return false
     return true
   }), [issues, filterCat, search])
 
   const updateStatus = async (id, status) => {
-    try {
-      await api(`/issues/${id}/status`, { method: 'PATCH', body: { status, note: 'Atualizado pelo cidadão (demo)' } })
-      toast.success('Status atualizado')
-      load()
-    } catch (e) { toast.error(e.message) }
+    try { await api(`/issues/${id}/status`, { method: 'PATCH', body: { status } }); toast.success('Status atualizado'); load() }
+    catch (e) { toast.error(e.message) }
   }
 
   const navItems = [
@@ -318,11 +638,13 @@ function Dashboard({ user, onLogout }) {
     { id: 'new', label: 'Nova Ocorrência', icon: PlusCircle },
     { id: 'mine', label: 'Minhas Ocorrências', icon: ListChecks },
     { id: 'feed', label: 'Feed da Comunidade', icon: Users },
+    { id: 'improvements', label: 'Melhorias', icon: Sparkles },
+    { id: 'profile', label: 'Perfil', icon: User },
   ]
+  const level = user.level || { name: 'Cidadão', color: '#3b82f6', tier: 1 }
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Sidebar */}
       <aside className={`fixed inset-y-0 left-0 z-40 w-64 civu-gradient text-white transform transition-transform md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6">
           <div className="flex items-center gap-2 text-2xl font-bold mb-8">
@@ -343,7 +665,7 @@ function Dashboard({ user, onLogout }) {
             <Avatar><AvatarFallback className="bg-white/20 text-white">{user.name?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
             <div className="min-w-0">
               <div className="font-semibold truncate">{user.name}</div>
-              <div className="text-xs text-white/70 flex items-center gap-1"><Trophy className="h-3 w-3" /> {user.points || 0} pts</div>
+              <div className="text-xs text-white/80 flex items-center gap-1"><Trophy className="h-3 w-3" /> {user.points || 0} pts · {level.name}</div>
             </div>
           </div>
           <Button variant="ghost" onClick={onLogout} className="w-full text-white hover:bg-white/20 justify-start">
@@ -352,40 +674,65 @@ function Dashboard({ user, onLogout }) {
         </div>
       </aside>
 
-      {/* Main */}
       <div className="md:ml-64">
         <header className="bg-white border-b sticky top-0 z-30 px-4 md:px-8 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu /></Button>
-            <h1 className="text-xl font-bold">
-              {view === 'home' && 'Início'}
-              {view === 'new' && 'Nova Ocorrência'}
-              {view === 'mine' && 'Minhas Ocorrências'}
-              {view === 'feed' && 'Feed da Comunidade'}
-            </h1>
+            <h1 className="text-xl font-bold">{navItems.find(n => n.id === view)?.label}</h1>
           </div>
-          <Badge variant="outline" className="hidden sm:flex gap-1"><Shield className="h-3 w-3" /> {user.city || 'Cidadão'}</Badge>
+          <div className="flex items-center gap-2">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative">
+                  <Bell className="h-5 w-5" />
+                  {notifs.length > 0 && <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center">{notifs.length > 9 ? '9+' : notifs.length}</span>}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-80 p-0" align="end">
+                <div className="p-3 border-b font-semibold">Notificações</div>
+                <div className="max-h-96 overflow-y-auto">
+                  {notifs.length === 0 ? <div className="p-6 text-center text-sm text-muted-foreground">Sem notificações</div> :
+                    notifs.map(n => {
+                      const issue = [...issues, ...myIssues].find(i => i.id === n.issueId)
+                      return (
+                        <button key={n.id} onClick={() => issue && setDetail(issue)} className="w-full text-left p-3 border-b hover:bg-accent transition">
+                          <div className="flex items-start gap-2">
+                            <div className={`mt-1 h-2 w-2 rounded-full shrink-0 ${n.type === 'status' ? 'bg-blue-500' : 'bg-emerald-500'}`} />
+                            <div className="flex-1 min-w-0">
+                              <div className="text-xs font-medium truncate">{n.issueTitle}</div>
+                              <div className="text-xs text-muted-foreground line-clamp-2">{n.text}</div>
+                              <div className="text-[10px] text-muted-foreground">{fmtDateTime(n.at)}</div>
+                            </div>
+                          </div>
+                        </button>
+                      )
+                    })
+                  }
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Badge variant="outline" className="hidden sm:flex gap-1"><Shield className="h-3 w-3" /> {user.city || 'Cidadão'}</Badge>
+          </div>
         </header>
 
         <main className="p-4 md:p-8">
-          {view === 'home' && <HomeView stats={stats} issues={issues} user={user} onQuickAction={setView} />}
+          {view === 'home' && <HomeView stats={stats} issues={issues} user={user} onQuickAction={setView} onOpen={setDetail} />}
           {view === 'new' && <NewIssueForm user={user} onCreated={() => { load(); setView('mine') }} />}
-          {view === 'mine' && <MyIssuesView issues={myIssues} onStatusChange={updateStatus} />}
-          {view === 'feed' && (
-            <FeedView
-              issues={filtered}
-              search={search} setSearch={setSearch}
-              filterCat={filterCat} setFilterCat={setFilterCat}
-            />
-          )}
+          {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} />}
+          {view === 'feed' && <FeedView issues={filtered} user={user} search={search} setSearch={setSearch} filterCat={filterCat} setFilterCat={setFilterCat} onOpen={setDetail} />}
+          {view === 'improvements' && <ImprovementsView onOpen={setDetail} />}
+          {view === 'profile' && <ProfileView user={user} onUpdated={onUserUpdated} />}
         </main>
       </div>
+
+      <IssueDetail issue={detail} user={user} onClose={() => setDetail(null)} onChanged={load} />
+      <ResolveDialog issue={resolveTarget} onClose={() => setResolveTarget(null)} onResolved={() => { setResolveTarget(null); load() }} />
     </div>
   )
 }
 
-// --------------- HOME VIEW ---------------
-function HomeView({ stats, issues, user, onQuickAction }) {
+function HomeView({ stats, issues, user, onQuickAction, onOpen }) {
+  const level = user.level || { name: 'Cidadão', tier: 1 }
   return (
     <div className="space-y-6">
       <div className="civu-gradient rounded-2xl p-6 md:p-8 text-white shadow-lg">
@@ -393,75 +740,49 @@ function HomeView({ stats, issues, user, onQuickAction }) {
           <div>
             <div className="text-white/80 text-sm">Olá,</div>
             <div className="text-2xl md:text-3xl font-bold">{user.name} 👋</div>
-            <div className="mt-2 text-white/90">Você tem <b>{user.points || 0} pontos</b> — {stats.mine?.total || 0} ocorrência(s) registrada(s).</div>
+            <div className="mt-2 text-white/90 flex items-center gap-2 flex-wrap">
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-xs font-semibold">{level.name}</span>
+              <span>· <b>{user.points || 0} pontos</b></span>
+              <span>· {stats.mine?.total || 0} ocorrência(s)</span>
+            </div>
           </div>
           <Button size="lg" onClick={() => onQuickAction('new')} className="bg-white text-primary hover:bg-white/90">
             <PlusCircle className="mr-2 h-5 w-5" /> Registrar ocorrência
           </Button>
         </div>
       </div>
-
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard label="Total" value={stats.total} icon={TrendingUp} color="text-primary bg-primary/10" />
         <StatCard label="Em análise" value={stats.analysis} icon={Clock} color="text-amber-600 bg-amber-100" />
         <StatCard label="Em andamento" value={stats.inProgress} icon={Loader2} color="text-blue-600 bg-blue-100" />
         <StatCard label="Resolvidos" value={stats.resolved} icon={CheckCircle2} color="text-emerald-600 bg-emerald-100" />
       </div>
-
       <Card>
-        <CardHeader>
-          <CardTitle>Mapa da comunidade</CardTitle>
-          <CardDescription>Todas as ocorrências ativas da sua região</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[500px]">
-            <MapView issues={issues} />
-          </div>
-        </CardContent>
+        <CardHeader><CardTitle>Mapa da comunidade</CardTitle><CardDescription>Todas as ocorrências ativas</CardDescription></CardHeader>
+        <CardContent><div className="h-[500px]"><MapView issues={issues} /></div></CardContent>
       </Card>
     </div>
   )
 }
-
 function StatCard({ label, value, icon: Icon, color }) {
   return (
-    <Card>
-      <CardContent className="p-4 flex items-center gap-3">
-        <div className={`h-11 w-11 rounded-xl flex items-center justify-center ${color}`}><Icon className="h-5 w-5" /></div>
-        <div>
-          <div className="text-2xl font-bold">{value ?? 0}</div>
-          <div className="text-xs text-muted-foreground">{label}</div>
-        </div>
-      </CardContent>
-    </Card>
+    <Card><CardContent className="p-4 flex items-center gap-3">
+      <div className={`h-11 w-11 rounded-xl flex items-center justify-center ${color}`}><Icon className="h-5 w-5" /></div>
+      <div><div className="text-2xl font-bold">{value ?? 0}</div><div className="text-xs text-muted-foreground">{label}</div></div>
+    </CardContent></Card>
   )
 }
-
-// --------------- MY ISSUES VIEW ---------------
-function MyIssuesView({ issues, onStatusChange }) {
-  if (!issues.length) return (
-    <Card>
-      <CardContent className="py-16 text-center">
-        <ListChecks className="h-12 w-12 mx-auto text-muted-foreground mb-3" />
-        <p className="text-muted-foreground">Você ainda não registrou ocorrências. Comece agora!</p>
-      </CardContent>
-    </Card>
-  )
-  return (
-    <div className="grid md:grid-cols-2 gap-4">
-      {issues.map(i => <IssueCard key={i.id} issue={i} onStatusChange={onStatusChange} owner />)}
-    </div>
-  )
+function MyIssuesView({ issues, user, onOpen, onResolveClick, onStatusChange }) {
+  if (!issues.length) return <Card><CardContent className="py-16 text-center"><ListChecks className="h-12 w-12 mx-auto text-muted-foreground mb-3" /><p className="text-muted-foreground">Nenhuma ocorrência ainda</p></CardContent></Card>
+  return <div className="grid md:grid-cols-2 gap-4">{issues.map(i => <IssueCard key={i.id} issue={i} user={user} owner onOpen={onOpen} onResolveClick={onResolveClick} onStatusChange={onStatusChange} />)}</div>
 }
-
-// --------------- FEED VIEW ---------------
-function FeedView({ issues, search, setSearch, filterCat, setFilterCat }) {
+function FeedView({ issues, user, search, setSearch, filterCat, setFilterCat, onOpen }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-col md:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por título, endereço, cidade..." className="pl-9" />
+          <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar..." className="pl-9" />
         </div>
         <Select value={filterCat} onValueChange={setFilterCat}>
           <SelectTrigger className="md:w-64"><SelectValue /></SelectTrigger>
@@ -472,88 +793,29 @@ function FeedView({ issues, search, setSearch, filterCat, setFilterCat }) {
         </Select>
       </div>
       <Tabs defaultValue="list">
-        <TabsList>
-          <TabsTrigger value="list">Lista</TabsTrigger>
-          <TabsTrigger value="map">Mapa</TabsTrigger>
-        </TabsList>
+        <TabsList><TabsTrigger value="list">Lista</TabsTrigger><TabsTrigger value="map">Mapa</TabsTrigger></TabsList>
         <TabsContent value="list" className="mt-4">
-          {issues.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-muted-foreground">Nenhuma ocorrência encontrada.</CardContent></Card>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {issues.map(i => <IssueCard key={i.id} issue={i} />)}
-            </div>
-          )}
+          {issues.length === 0 ? <Card><CardContent className="py-12 text-center text-muted-foreground">Nenhuma ocorrência</CardContent></Card>
+            : <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">{issues.map(i => <IssueCard key={i.id} issue={i} user={user} onOpen={onOpen} />)}</div>}
         </TabsContent>
-        <TabsContent value="map" className="mt-4">
-          <div className="h-[600px]"><MapView issues={issues} /></div>
-        </TabsContent>
+        <TabsContent value="map" className="mt-4"><div className="h-[600px]"><MapView issues={issues} /></div></TabsContent>
       </Tabs>
     </div>
   )
 }
 
-// --------------- ISSUE CARD ---------------
-function IssueCard({ issue, owner = false, onStatusChange }) {
-  const cat = CAT_MAP[issue.category] || CAT_MAP.outro
-  const Icon = cat.icon
-  return (
-    <Card className="overflow-hidden hover:shadow-lg transition">
-      {issue.photo ? (
-        <img src={issue.photo} alt={issue.title} className="w-full h-48 object-cover" />
-      ) : (
-        <div className={`h-48 flex items-center justify-center ${cat.color}`}><Icon className="h-16 w-16 opacity-40" /></div>
-      )}
-      <CardContent className="p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <div className={`px-2 py-0.5 rounded-full text-xs font-medium ${cat.color}`}>{cat.label}</div>
-            </div>
-            <h3 className="font-semibold leading-tight">{issue.title}</h3>
-          </div>
-          <Badge variant="outline" className={STATUS_STYLE[issue.status]}>{issue.status}</Badge>
-        </div>
-        {issue.description && <p className="text-sm text-muted-foreground line-clamp-2">{issue.description}</p>}
-        <div className="text-xs text-muted-foreground flex items-center gap-1">
-          <MapPin className="h-3 w-3" /> {issue.address || `${issue.city || 'Local'}`} {issue.city && `· ${issue.city}`}
-        </div>
-        <div className="flex items-center justify-between pt-2 border-t">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Avatar className="h-6 w-6"><AvatarFallback className="text-[10px] bg-primary/10 text-primary">{issue.userName?.[0]?.toUpperCase() || 'C'}</AvatarFallback></Avatar>
-            {issue.userName}
-          </div>
-          <div className="text-xs text-muted-foreground">{new Date(issue.createdAt).toLocaleDateString('pt-BR')}</div>
-        </div>
-        {owner && onStatusChange && issue.status !== 'Resolvido' && issue.status !== 'Cancelado' && (
-          <div className="flex gap-2 pt-2">
-            {issue.status === 'Em análise' && (
-              <Button size="sm" variant="outline" className="flex-1" onClick={() => onStatusChange(issue.id, 'Em andamento')}>Marcar em andamento</Button>
-            )}
-            <Button size="sm" className="flex-1" onClick={() => onStatusChange(issue.id, 'Resolvido')}>Marcar resolvido</Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-// --------------- APP ---------------
 function App() {
   const [user, setUser] = useState(null)
   const [ready, setReady] = useState(false)
-
   useEffect(() => {
     const stored = localStorage.getItem('civu_user')
     if (stored) try { setUser(JSON.parse(stored)) } catch {}
     setReady(true)
   }, [])
-
   const logout = () => { localStorage.removeItem('civu_user'); setUser(null) }
-
+  const updateUser = (u) => { setUser(u); localStorage.setItem('civu_user', JSON.stringify(u)) }
   if (!ready) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
-  if (!user) return <AuthScreen onAuth={setUser} />
-  return <Dashboard user={user} onLogout={logout} />
+  if (!user) return <AuthScreen onAuth={updateUser} />
+  return <Dashboard user={user} onLogout={logout} onUserUpdated={updateUser} />
 }
-
 export default App

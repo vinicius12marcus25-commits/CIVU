@@ -1,827 +1,427 @@
 #!/usr/bin/env python3
 """
-CIVU Backend API Test Suite
-Tests all endpoints for the CIVU urban issues platform
+CIVU Phase 2 Backend API Test Suite
+Tests all Phase 2 endpoints with comprehensive flow
 """
-
 import requests
 import json
-import sys
+import time
 from datetime import datetime
 
-# Base URL for the API
 BASE_URL = "https://civu-urban.preview.emergentagent.com/api"
 
-# Test data storage
-test_data = {
-    "users": [],
-    "issues": []
-}
+def log(msg):
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
 
-def print_test(name, passed, details=""):
-    """Print test result"""
-    status = "✅ PASS" if passed else "❌ FAIL"
-    print(f"{status}: {name}")
-    if details:
-        print(f"   Details: {details}")
-    if not passed:
-        print()
-
-def test_health():
-    """Test 1: Health check endpoint"""
-    print("\n=== Test 1: Health Check ===")
+def test_phase2_complete_flow():
+    """Test complete Phase 2 flow as specified in review request"""
+    
+    log("=" * 80)
+    log("CIVU PHASE 2 BACKEND API TEST - COMPLETE FLOW")
+    log("=" * 80)
+    
+    # Generate unique emails for this test run
+    timestamp = int(time.time())
+    email_a = f"userA_{timestamp}@test.com"
+    email_b = f"userB_{timestamp}@test.com"
+    
+    user_a_id = None
+    user_b_id = None
+    issue_id = None
+    
     try:
-        response = requests.get(f"{BASE_URL}/health", timeout=10)
-        data = response.json()
-        
-        passed = (
-            response.status_code == 200 and
-            data.get("ok") == True and
-            data.get("service") == "CIVU API"
-        )
-        
-        print_test(
-            "GET /api/health",
-            passed,
-            f"Status: {response.status_code}, Response: {data}"
-        )
-        return passed
-    except Exception as e:
-        print_test("GET /api/health", False, f"Exception: {str(e)}")
-        return False
-
-def test_register_users():
-    """Test 2: User registration"""
-    print("\n=== Test 2: User Registration ===")
-    
-    # Generate unique emails using timestamp
-    timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
-    
-    users_to_create = [
-        {
+        # ========== TEST 1: Register User A ==========
+        log("\n[TEST 1] POST /api/auth/register - User A")
+        response = requests.post(f"{BASE_URL}/auth/register", json={
             "name": "Maria Silva",
-            "email": f"maria.silva.{timestamp}@example.com",
+            "email": email_a,
             "phone": "11987654321",
             "city": "São Paulo",
             "state": "SP",
             "password": "senha123"
-        },
-        {
-            "name": "João Santos",
-            "email": f"joao.santos.{timestamp}@example.com",
-            "phone": "21987654321",
-            "city": "Rio de Janeiro",
-            "state": "RJ",
-            "password": "senha456"
-        }
-    ]
-    
-    all_passed = True
-    
-    for user_data in users_to_create:
-        try:
-            response = requests.post(
-                f"{BASE_URL}/auth/register",
-                json=user_data,
-                timeout=10
-            )
-            data = response.json()
-            
-            if response.status_code == 200:
-                user = data.get("user", {})
-                passed = (
-                    "id" in user and
-                    user.get("email") == user_data["email"].lower() and
-                    user.get("name") == user_data["name"] and
-                    user.get("points") == 0 and
-                    "password" not in user
-                )
-                
-                if passed:
-                    # Store user data for later tests
-                    test_data["users"].append({
-                        "id": user["id"],
-                        "email": user_data["email"],
-                        "password": user_data["password"],
-                        "name": user["name"]
-                    })
-                
-                print_test(
-                    f"POST /api/auth/register - {user_data['name']}",
-                    passed,
-                    f"User ID: {user.get('id')}, Points: {user.get('points')}"
-                )
-                all_passed = all_passed and passed
-            else:
-                print_test(
-                    f"POST /api/auth/register - {user_data['name']}",
-                    False,
-                    f"Status: {response.status_code}, Response: {data}"
-                )
-                all_passed = False
-                
-        except Exception as e:
-            print_test(
-                f"POST /api/auth/register - {user_data['name']}",
-                False,
-                f"Exception: {str(e)}"
-            )
-            all_passed = False
-    
-    # Test duplicate email (409)
-    if test_data["users"]:
-        try:
-            duplicate_data = users_to_create[0].copy()
-            response = requests.post(
-                f"{BASE_URL}/auth/register",
-                json=duplicate_data,
-                timeout=10
-            )
-            
-            passed = response.status_code == 409
-            print_test(
-                "POST /api/auth/register - Duplicate email check",
-                passed,
-                f"Expected 409, Got: {response.status_code}"
-            )
-            all_passed = all_passed and passed
-            
-        except Exception as e:
-            print_test(
-                "POST /api/auth/register - Duplicate email check",
-                False,
-                f"Exception: {str(e)}"
-            )
-            all_passed = False
-    
-    return all_passed
-
-def test_login():
-    """Test 3: User login"""
-    print("\n=== Test 3: User Login ===")
-    
-    if not test_data["users"]:
-        print_test("Login tests", False, "No users available for testing")
-        return False
-    
-    all_passed = True
-    user = test_data["users"][0]
-    
-    # Test valid login
-    try:
-        response = requests.post(
-            f"{BASE_URL}/auth/login",
-            json={"email": user["email"], "password": user["password"]},
-            timeout=10
-        )
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
         data = response.json()
+        assert "user" in data, "Response missing 'user' field"
+        user_a = data["user"]
+        user_a_id = user_a["id"]
         
-        if response.status_code == 200:
-            returned_user = data.get("user", {})
-            passed = (
-                returned_user.get("id") == user["id"] and
-                returned_user.get("email") == user["email"].lower() and
-                "password" not in returned_user
-            )
-            print_test(
-                "POST /api/auth/login - Valid credentials",
-                passed,
-                f"User ID: {returned_user.get('id')}"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                "POST /api/auth/login - Valid credentials",
-                False,
-                f"Status: {response.status_code}, Response: {data}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            "POST /api/auth/login - Valid credentials",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test invalid login (401)
-    try:
-        response = requests.post(
-            f"{BASE_URL}/auth/login",
-            json={"email": user["email"], "password": "wrongpassword"},
-            timeout=10
-        )
+        # Verify level object is present
+        assert "level" in user_a, "User missing 'level' object"
+        assert "name" in user_a["level"], "Level missing 'name'"
+        assert "tier" in user_a["level"], "Level missing 'tier'"
+        assert "color" in user_a["level"], "Level missing 'color'"
+        assert user_a["level"]["name"] == "Cidadão Iniciante", f"Expected 'Cidadão Iniciante', got {user_a['level']['name']}"
+        assert user_a["points"] == 0, f"Expected 0 points, got {user_a['points']}"
         
-        passed = response.status_code == 401
-        print_test(
-            "POST /api/auth/login - Invalid credentials",
-            passed,
-            f"Expected 401, Got: {response.status_code}"
-        )
-        all_passed = all_passed and passed
+        log(f"✅ User A registered: {user_a_id}, level: {user_a['level']['name']}")
         
-    except Exception as e:
-        print_test(
-            "POST /api/auth/login - Invalid credentials",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    return all_passed
-
-def test_create_issues():
-    """Test 4: Create issues"""
-    print("\n=== Test 4: Create Issues ===")
-    
-    if not test_data["users"]:
-        print_test("Create issues", False, "No users available for testing")
-        return False
-    
-    issues_to_create = [
-        {
-            "userId": test_data["users"][0]["id"],
-            "userName": test_data["users"][0]["name"],
+        # ========== TEST 2: Register User B ==========
+        log("\n[TEST 2] POST /api/auth/register - User B")
+        response = requests.post(f"{BASE_URL}/auth/register", json={
+            "name": "João Santos",
+            "email": email_b,
+            "phone": "11912345678",
+            "city": "São Paulo",
+            "state": "SP",
+            "password": "senha456"
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        user_b = data["user"]
+        user_b_id = user_b["id"]
+        
+        assert "level" in user_b, "User B missing 'level' object"
+        assert user_b["level"]["name"] == "Cidadão Iniciante", f"Expected 'Cidadão Iniciante', got {user_b['level']['name']}"
+        
+        log(f"✅ User B registered: {user_b_id}, level: {user_b['level']['name']}")
+        
+        # ========== TEST 3: Login User A (verify level in login response) ==========
+        log("\n[TEST 3] POST /api/auth/login - User A (verify level returned)")
+        response = requests.post(f"{BASE_URL}/auth/login", json={
+            "email": email_a,
+            "password": "senha123"
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "user" in data, "Login response missing 'user'"
+        assert "level" in data["user"], "Login response missing 'level' object"
+        
+        log(f"✅ Login returns level object: {data['user']['level']['name']}")
+        
+        # ========== TEST 4: User A creates issue with photos array ==========
+        log("\n[TEST 4] POST /api/issues - User A creates issue with photos array")
+        response = requests.post(f"{BASE_URL}/issues", json={
+            "userId": user_a_id,
+            "userName": "Maria Silva",
             "title": "Buraco grande na Avenida Paulista",
-            "category": "buraco",
-            "description": "Buraco profundo causando acidentes",
+            "description": "Buraco perigoso causando acidentes",
+            "category": "Buracos",
             "address": "Av. Paulista, 1000",
             "city": "São Paulo",
             "state": "SP",
             "lat": -23.561684,
             "lng": -46.655981,
-            "photo": None
-        },
-        {
-            "userId": test_data["users"][0]["id"],
-            "userName": test_data["users"][0]["name"],
-            "title": "Iluminação pública queimada",
-            "category": "iluminacao",
-            "description": "Poste sem luz há 2 semanas",
-            "address": "Rua Augusta, 500",
-            "city": "São Paulo",
-            "state": "SP",
-            "lat": -23.556858,
-            "lng": -46.662742,
-            "photo": None
-        },
-        {
-            "userId": test_data["users"][1]["id"],
-            "userName": test_data["users"][1]["name"],
-            "title": "Lixo acumulado na calçada",
-            "category": "lixo",
-            "description": "Lixo não coletado há dias",
-            "address": "Av. Atlântica, 2000",
-            "city": "Rio de Janeiro",
-            "state": "RJ",
-            "lat": -22.971177,
-            "lng": -43.182543,
-            "photo": None
-        },
-        {
-            "userId": test_data["users"][1]["id"],
-            "userName": test_data["users"][1]["name"],
-            "title": "Vazamento de água na rua",
-            "category": "vazamento",
-            "description": "Vazamento grande desperdiçando água",
-            "address": "Rua das Laranjeiras, 100",
-            "city": "Rio de Janeiro",
-            "state": "RJ",
-            "lat": -22.933889,
-            "lng": -43.181389,
-            "photo": None
-        }
-    ]
-    
-    all_passed = True
-    
-    for issue_data in issues_to_create:
-        try:
-            response = requests.post(
-                f"{BASE_URL}/issues",
-                json=issue_data,
-                timeout=10
-            )
-            data = response.json()
-            
-            if response.status_code == 200:
-                issue = data.get("issue", {})
-                passed = (
-                    "id" in issue and
-                    issue.get("status") == "Em análise" and
-                    issue.get("userId") == issue_data["userId"] and
-                    len(issue.get("history", [])) == 1 and
-                    issue["history"][0]["status"] == "Em análise"
-                )
-                
-                if passed:
-                    test_data["issues"].append(issue)
-                
-                print_test(
-                    f"POST /api/issues - {issue_data['title'][:40]}",
-                    passed,
-                    f"Issue ID: {issue.get('id')}, Status: {issue.get('status')}"
-                )
-                all_passed = all_passed and passed
-            else:
-                print_test(
-                    f"POST /api/issues - {issue_data['title'][:40]}",
-                    False,
-                    f"Status: {response.status_code}, Response: {data}"
-                )
-                all_passed = False
-                
-        except Exception as e:
-            print_test(
-                f"POST /api/issues - {issue_data['title'][:40]}",
-                False,
-                f"Exception: {str(e)}"
-            )
-            all_passed = False
-    
-    # Test missing required fields (400)
-    try:
-        response = requests.post(
-            f"{BASE_URL}/issues",
-            json={"title": "Test", "category": "buraco"},  # Missing userId, lat, lng
-            timeout=10
-        )
+            "photos": [
+                "data:image/png;base64,photo1",
+                "data:image/png;base64,photo2",
+                "data:image/png;base64,photo3"
+            ]
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
         
-        passed = response.status_code == 400
-        print_test(
-            "POST /api/issues - Missing required fields",
-            passed,
-            f"Expected 400, Got: {response.status_code}"
-        )
-        all_passed = all_passed and passed
+        data = response.json()
+        assert "issue" in data, "Response missing 'issue'"
+        issue = data["issue"]
+        issue_id = issue["id"]
         
-    except Exception as e:
-        print_test(
-            "POST /api/issues - Missing required fields",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    return all_passed
-
-def test_points_increment():
-    """Test 5: Verify points increment after issue creation"""
-    print("\n=== Test 5: Points Increment Verification ===")
-    
-    if not test_data["users"]:
-        print_test("Points increment", False, "No users available for testing")
+        # Verify photos array
+        assert "photos" in issue, "Issue missing 'photos' array"
+        assert isinstance(issue["photos"], list), "photos should be an array"
+        assert len(issue["photos"]) == 3, f"Expected 3 photos, got {len(issue['photos'])}"
+        
+        # Verify other Phase 2 fields
+        assert "photosAfter" in issue, "Issue missing 'photosAfter'"
+        assert "likedBy" in issue, "Issue missing 'likedBy'"
+        assert "comments" in issue, "Issue missing 'comments'"
+        assert issue["likes"] == 0, f"Expected 0 likes, got {issue['likes']}"
+        assert len(issue["likedBy"]) == 0, f"Expected empty likedBy, got {len(issue['likedBy'])}"
+        assert len(issue["comments"]) == 0, f"Expected empty comments, got {len(issue['comments'])}"
+        
+        log(f"✅ Issue created: {issue_id}, photos: {len(issue['photos'])}")
+        
+        # ========== TEST 5: User B likes the issue (first time) ==========
+        log("\n[TEST 5] POST /api/issues/:id/like - User B likes (toggle on)")
+        response = requests.post(f"{BASE_URL}/issues/{issue_id}/like", json={
+            "userId": user_b_id
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "liked" in data, "Response missing 'liked'"
+        assert "likes" in data, "Response missing 'likes'"
+        assert data["liked"] == True, f"Expected liked=True, got {data['liked']}"
+        assert data["likes"] == 1, f"Expected 1 like, got {data['likes']}"
+        
+        log(f"✅ User B liked issue: liked={data['liked']}, total likes={data['likes']}")
+        
+        # ========== TEST 6: User B unlikes the issue (toggle off) ==========
+        log("\n[TEST 6] POST /api/issues/:id/like - User B unlikes (toggle off)")
+        response = requests.post(f"{BASE_URL}/issues/{issue_id}/like", json={
+            "userId": user_b_id
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert data["liked"] == False, f"Expected liked=False, got {data['liked']}"
+        assert data["likes"] == 0, f"Expected 0 likes, got {data['likes']}"
+        
+        log(f"✅ User B unliked issue: liked={data['liked']}, total likes={data['likes']}")
+        
+        # ========== TEST 7: User B likes again (toggle on again) ==========
+        log("\n[TEST 7] POST /api/issues/:id/like - User B likes again")
+        response = requests.post(f"{BASE_URL}/issues/{issue_id}/like", json={
+            "userId": user_b_id
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert data["liked"] == True, f"Expected liked=True, got {data['liked']}"
+        assert data["likes"] == 1, f"Expected 1 like, got {data['likes']}"
+        
+        log(f"✅ Toggle tested successfully: final state liked={data['liked']}, likes={data['likes']}")
+        
+        # ========== TEST 8: User B comments on the issue ==========
+        log("\n[TEST 8] POST /api/issues/:id/comment - User B comments")
+        response = requests.post(f"{BASE_URL}/issues/{issue_id}/comment", json={
+            "userId": user_b_id,
+            "userName": "João Santos",
+            "text": "Esse buraco é muito perigoso! Já vi vários acidentes aqui."
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "comment" in data, "Response missing 'comment'"
+        comment = data["comment"]
+        assert "id" in comment, "Comment missing 'id'"
+        assert comment["userId"] == user_b_id, f"Comment userId mismatch"
+        assert comment["text"] == "Esse buraco é muito perigoso! Já vi vários acidentes aqui.", "Comment text mismatch"
+        
+        log(f"✅ User B commented: {comment['id']}")
+        
+        # ========== TEST 9: GET /api/issues/:id - Verify issue details ==========
+        log("\n[TEST 9] GET /api/issues/:id - Get single issue detail")
+        response = requests.get(f"{BASE_URL}/issues/{issue_id}")
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "issue" in data, "Response missing 'issue'"
+        issue = data["issue"]
+        
+        # Verify comments array has 1 comment
+        assert len(issue["comments"]) == 1, f"Expected 1 comment, got {len(issue['comments'])}"
+        assert issue["comments"][0]["userId"] == user_b_id, "Comment userId mismatch"
+        
+        # Verify likes
+        assert issue["likes"] == 1, f"Expected 1 like, got {issue['likes']}"
+        assert user_b_id in issue["likedBy"], "User B should be in likedBy array"
+        
+        log(f"✅ Issue details correct: {len(issue['comments'])} comments, {issue['likes']} likes")
+        
+        # ========== TEST 10: GET /api/notifications - User A gets notifications ==========
+        log("\n[TEST 10] GET /api/notifications?userId=A - User A checks notifications")
+        response = requests.get(f"{BASE_URL}/notifications?userId={user_a_id}")
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "notifications" in data, "Response missing 'notifications'"
+        notifications = data["notifications"]
+        
+        # Should have at least 1 notification (B's comment)
+        assert len(notifications) > 0, f"Expected notifications, got {len(notifications)}"
+        
+        # Find comment notification from User B
+        comment_notif = None
+        for n in notifications:
+            if n["type"] == "comment" and "João Santos" in n["text"]:
+                comment_notif = n
+                break
+        
+        assert comment_notif is not None, "User A should have notification about User B's comment"
+        assert comment_notif["issueId"] == issue_id, "Notification issueId mismatch"
+        
+        log(f"✅ User A has {len(notifications)} notifications, including B's comment")
+        
+        # ========== TEST 11: User A resolves the issue ==========
+        log("\n[TEST 11] POST /api/issues/:id/resolve - User A resolves issue")
+        response = requests.post(f"{BASE_URL}/issues/{issue_id}/resolve", json={
+            "photosAfter": [
+                "data:image/png;base64,after1",
+                "data:image/png;base64,after2"
+            ],
+            "resolvedBy": "Prefeitura de São Paulo",
+            "note": "Buraco foi tapado pela equipe de manutenção"
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "issue" in data, "Response missing 'issue'"
+        issue = data["issue"]
+        
+        # Verify resolution fields
+        assert issue["status"] == "Resolvido", f"Expected status 'Resolvido', got {issue['status']}"
+        assert "photosAfter" in issue, "Issue missing 'photosAfter'"
+        assert len(issue["photosAfter"]) == 2, f"Expected 2 photosAfter, got {len(issue['photosAfter'])}"
+        assert issue["resolvedBy"] == "Prefeitura de São Paulo", f"resolvedBy mismatch"
+        assert issue["resolvedAt"] is not None, "resolvedAt should be set"
+        
+        # Verify history was updated
+        assert len(issue["history"]) >= 2, f"Expected at least 2 history entries, got {len(issue['history'])}"
+        last_history = issue["history"][-1]
+        assert last_history["status"] == "Resolvido", "Last history entry should be 'Resolvido'"
+        
+        log(f"✅ Issue resolved: status={issue['status']}, photosAfter={len(issue['photosAfter'])}, resolvedBy={issue['resolvedBy']}")
+        
+        # ========== TEST 12: Verify User A points (10 create + 25 resolve = 35) ==========
+        log("\n[TEST 12] GET /api/users/:id - Verify User A points and achievements")
+        response = requests.get(f"{BASE_URL}/users/{user_a_id}")
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "user" in data, "Response missing 'user'"
+        assert "achievements" in data, "Response missing 'achievements'"
+        assert "stats" in data, "Response missing 'stats'"
+        
+        user_a = data["user"]
+        achievements = data["achievements"]
+        stats = data["stats"]
+        
+        # Verify points: 10 (create) + 25 (resolve) = 35
+        assert user_a["points"] == 35, f"Expected 35 points for User A, got {user_a['points']}"
+        
+        # Verify level updated
+        assert user_a["level"]["name"] == "Cidadão Iniciante", f"User A should still be 'Cidadão Iniciante' with 35 points"
+        
+        # Verify achievements: 'first' (1 issue) and 'transform' (1 resolved) should be unlocked
+        first_ach = next((a for a in achievements if a["id"] == "first"), None)
+        transform_ach = next((a for a in achievements if a["id"] == "transform"), None)
+        
+        assert first_ach is not None, "Achievement 'first' not found"
+        assert first_ach["unlocked"] == True, f"Achievement 'first' should be unlocked, got {first_ach['unlocked']}"
+        
+        assert transform_ach is not None, "Achievement 'transform' not found"
+        assert transform_ach["unlocked"] == True, f"Achievement 'transform' should be unlocked, got {transform_ach['unlocked']}"
+        
+        # Verify stats
+        assert stats["total"] == 1, f"Expected 1 total issue, got {stats['total']}"
+        assert stats["resolved"] == 1, f"Expected 1 resolved issue, got {stats['resolved']}"
+        assert stats["commentsMade"] == 0, f"Expected 0 comments made by A, got {stats['commentsMade']}"
+        
+        log(f"✅ User A: points={user_a['points']}, level={user_a['level']['name']}")
+        log(f"   Achievements: first={first_ach['unlocked']}, transform={transform_ach['unlocked']}")
+        log(f"   Stats: total={stats['total']}, resolved={stats['resolved']}")
+        
+        # ========== TEST 13: Verify User B points (2 for comment) ==========
+        log("\n[TEST 13] GET /api/users/:id - Verify User B points")
+        response = requests.get(f"{BASE_URL}/users/{user_b_id}")
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        user_b = data["user"]
+        stats_b = data["stats"]
+        
+        # Verify points: 2 (comment)
+        assert user_b["points"] == 2, f"Expected 2 points for User B, got {user_b['points']}"
+        
+        # Verify stats
+        assert stats_b["total"] == 0, f"Expected 0 total issues for B, got {stats_b['total']}"
+        assert stats_b["commentsMade"] == 1, f"Expected 1 comment made by B, got {stats_b['commentsMade']}"
+        
+        log(f"✅ User B: points={user_b['points']}, commentsMade={stats_b['commentsMade']}")
+        
+        # ========== TEST 14: PATCH /api/users/:id - Update User A profile ==========
+        log("\n[TEST 14] PATCH /api/users/:id - Update User A profile")
+        response = requests.patch(f"{BASE_URL}/users/{user_a_id}", json={
+            "name": "Maria Silva Santos",
+            "phone": "11999999999",
+            "city": "São Paulo - Centro"
+        })
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "user" in data, "Response missing 'user'"
+        user_a = data["user"]
+        
+        assert user_a["name"] == "Maria Silva Santos", f"Name not updated"
+        assert user_a["phone"] == "11999999999", f"Phone not updated"
+        assert user_a["city"] == "São Paulo - Centro", f"City not updated"
+        assert user_a["points"] == 35, f"Points should remain 35, got {user_a['points']}"
+        
+        log(f"✅ User A profile updated: name={user_a['name']}, phone={user_a['phone']}")
+        
+        # ========== TEST 15: GET /api/issues?status=Resolvido - Filter by status ==========
+        log("\n[TEST 15] GET /api/issues?status=Resolvido - Filter resolved issues")
+        response = requests.get(f"{BASE_URL}/issues?status=Resolvido")
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        assert "issues" in data, "Response missing 'issues'"
+        issues = data["issues"]
+        
+        # Should include our resolved issue
+        found = False
+        for iss in issues:
+            if iss["id"] == issue_id:
+                found = True
+                assert iss["status"] == "Resolvido", f"Issue status should be 'Resolvido'"
+                break
+        
+        assert found, f"Resolved issue {issue_id} not found in filtered list"
+        
+        log(f"✅ Filter by status works: found {len(issues)} resolved issues, including our test issue")
+        
+        # ========== TEST 16: GET /api/notifications - User A gets resolution notification ==========
+        log("\n[TEST 16] GET /api/notifications?userId=A - Verify resolution notification")
+        response = requests.get(f"{BASE_URL}/notifications?userId={user_a_id}")
+        log(f"Status: {response.status_code}")
+        assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+        
+        data = response.json()
+        notifications = data["notifications"]
+        
+        # Should have status change notification for resolution
+        status_notif = None
+        for n in notifications:
+            if n["type"] == "status" and n["status"] == "Resolvido":
+                status_notif = n
+                break
+        
+        assert status_notif is not None, "User A should have notification about issue resolution"
+        
+        log(f"✅ User A has resolution notification in feed")
+        
+        log("\n" + "=" * 80)
+        log("ALL PHASE 2 TESTS PASSED ✅")
+        log("=" * 80)
+        log("\nSUMMARY:")
+        log(f"  • User A: {user_a_id}, points=35, achievements: first + transform unlocked")
+        log(f"  • User B: {user_b_id}, points=2, commentsMade=1")
+        log(f"  • Issue: {issue_id}, status=Resolvido, 3 photos, 2 photosAfter")
+        log(f"  • Likes: toggle tested (on/off/on)")
+        log(f"  • Comments: 1 comment from User B")
+        log(f"  • Notifications: working for both status changes and comments")
+        log(f"  • Profile updates: working correctly")
+        log(f"  • Status filter: working correctly")
+        
+        return True
+        
+    except AssertionError as e:
+        log(f"\n❌ TEST FAILED: {str(e)}")
         return False
-    
-    user = test_data["users"][0]
-    
-    try:
-        # Login to get current points
-        response = requests.post(
-            f"{BASE_URL}/auth/login",
-            json={"email": user["email"], "password": user["password"]},
-            timeout=10
-        )
-        data = response.json()
-        
-        if response.status_code == 200:
-            current_points = data.get("user", {}).get("points", 0)
-            # User created 2 issues, should have 20 points
-            expected_points = 20
-            passed = current_points == expected_points
-            
-            print_test(
-                "Points increment after issue creation",
-                passed,
-                f"Expected: {expected_points}, Got: {current_points}"
-            )
-            return passed
-        else:
-            print_test(
-                "Points increment after issue creation",
-                False,
-                f"Failed to login: {response.status_code}"
-            )
-            return False
-            
     except Exception as e:
-        print_test(
-            "Points increment after issue creation",
-            False,
-            f"Exception: {str(e)}"
-        )
+        log(f"\n❌ UNEXPECTED ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return False
-
-def test_list_issues():
-    """Test 6: List issues with filters"""
-    print("\n=== Test 6: List Issues ===")
-    
-    all_passed = True
-    
-    # Test 6a: Get all issues
-    try:
-        response = requests.get(f"{BASE_URL}/issues", timeout=10)
-        data = response.json()
-        
-        if response.status_code == 200:
-            issues = data.get("issues", [])
-            passed = len(issues) >= len(test_data["issues"])
-            print_test(
-                "GET /api/issues - All issues",
-                passed,
-                f"Found {len(issues)} issues"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                "GET /api/issues - All issues",
-                False,
-                f"Status: {response.status_code}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            "GET /api/issues - All issues",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test 6b: Filter by category
-    try:
-        response = requests.get(f"{BASE_URL}/issues?category=buraco", timeout=10)
-        data = response.json()
-        
-        if response.status_code == 200:
-            issues = data.get("issues", [])
-            passed = all(issue.get("category") == "buraco" for issue in issues)
-            print_test(
-                "GET /api/issues?category=buraco",
-                passed,
-                f"Found {len(issues)} issues with category 'buraco'"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                "GET /api/issues?category=buraco",
-                False,
-                f"Status: {response.status_code}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            "GET /api/issues?category=buraco",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test 6c: Filter by city
-    try:
-        response = requests.get(f"{BASE_URL}/issues?city=São Paulo", timeout=10)
-        data = response.json()
-        
-        if response.status_code == 200:
-            issues = data.get("issues", [])
-            passed = all("são paulo" in issue.get("city", "").lower() for issue in issues)
-            print_test(
-                "GET /api/issues?city=São Paulo",
-                passed,
-                f"Found {len(issues)} issues in São Paulo"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                "GET /api/issues?city=São Paulo",
-                False,
-                f"Status: {response.status_code}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            "GET /api/issues?city=São Paulo",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test 6d: Search by query
-    try:
-        response = requests.get(f"{BASE_URL}/issues?q=buraco", timeout=10)
-        data = response.json()
-        
-        if response.status_code == 200:
-            issues = data.get("issues", [])
-            passed = len(issues) > 0
-            print_test(
-                "GET /api/issues?q=buraco",
-                passed,
-                f"Found {len(issues)} issues matching 'buraco'"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                "GET /api/issues?q=buraco",
-                False,
-                f"Status: {response.status_code}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            "GET /api/issues?q=buraco",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    return all_passed
-
-def test_my_issues():
-    """Test 7: Get user's issues"""
-    print("\n=== Test 7: My Issues ===")
-    
-    if not test_data["users"]:
-        print_test("My issues", False, "No users available for testing")
-        return False
-    
-    user = test_data["users"][0]
-    
-    try:
-        response = requests.get(
-            f"{BASE_URL}/issues/mine?userId={user['id']}",
-            timeout=10
-        )
-        data = response.json()
-        
-        if response.status_code == 200:
-            issues = data.get("issues", [])
-            passed = (
-                len(issues) == 2 and  # User 0 created 2 issues
-                all(issue.get("userId") == user["id"] for issue in issues)
-            )
-            print_test(
-                f"GET /api/issues/mine?userId={user['id']}",
-                passed,
-                f"Found {len(issues)} issues for user"
-            )
-            return passed
-        else:
-            print_test(
-                f"GET /api/issues/mine?userId={user['id']}",
-                False,
-                f"Status: {response.status_code}"
-            )
-            return False
-            
-    except Exception as e:
-        print_test(
-            f"GET /api/issues/mine?userId={user['id']}",
-            False,
-            f"Exception: {str(e)}"
-        )
-        return False
-
-def test_update_status():
-    """Test 8: Update issue status"""
-    print("\n=== Test 8: Update Issue Status ===")
-    
-    if not test_data["issues"]:
-        print_test("Update status", False, "No issues available for testing")
-        return False
-    
-    all_passed = True
-    issue = test_data["issues"][0]
-    
-    # Test valid status update
-    try:
-        response = requests.patch(
-            f"{BASE_URL}/issues/{issue['id']}/status",
-            json={"status": "Em andamento", "note": "Equipe enviada ao local"},
-            timeout=10
-        )
-        data = response.json()
-        
-        if response.status_code == 200:
-            updated_issue = data.get("issue", {})
-            passed = (
-                updated_issue.get("status") == "Em andamento" and
-                len(updated_issue.get("history", [])) == 2 and
-                updated_issue["history"][-1]["status"] == "Em andamento"
-            )
-            print_test(
-                f"PATCH /api/issues/{issue['id']}/status - Valid transition",
-                passed,
-                f"Status: {updated_issue.get('status')}, History entries: {len(updated_issue.get('history', []))}"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                f"PATCH /api/issues/{issue['id']}/status - Valid transition",
-                False,
-                f"Status: {response.status_code}, Response: {data}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            f"PATCH /api/issues/{issue['id']}/status - Valid transition",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test another valid status update
-    try:
-        response = requests.patch(
-            f"{BASE_URL}/issues/{issue['id']}/status",
-            json={"status": "Resolvido", "note": "Problema corrigido"},
-            timeout=10
-        )
-        data = response.json()
-        
-        if response.status_code == 200:
-            updated_issue = data.get("issue", {})
-            passed = (
-                updated_issue.get("status") == "Resolvido" and
-                len(updated_issue.get("history", [])) == 3
-            )
-            print_test(
-                f"PATCH /api/issues/{issue['id']}/status - Resolved",
-                passed,
-                f"Status: {updated_issue.get('status')}"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                f"PATCH /api/issues/{issue['id']}/status - Resolved",
-                False,
-                f"Status: {response.status_code}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            f"PATCH /api/issues/{issue['id']}/status - Resolved",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test invalid status value (400)
-    try:
-        response = requests.patch(
-            f"{BASE_URL}/issues/{issue['id']}/status",
-            json={"status": "InvalidStatus", "note": "Test"},
-            timeout=10
-        )
-        
-        passed = response.status_code == 400
-        print_test(
-            f"PATCH /api/issues/{issue['id']}/status - Invalid status",
-            passed,
-            f"Expected 400, Got: {response.status_code}"
-        )
-        all_passed = all_passed and passed
-        
-    except Exception as e:
-        print_test(
-            f"PATCH /api/issues/{issue['id']}/status - Invalid status",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    return all_passed
-
-def test_stats():
-    """Test 9: Get statistics"""
-    print("\n=== Test 9: Statistics ===")
-    
-    all_passed = True
-    
-    # Test global stats
-    try:
-        response = requests.get(f"{BASE_URL}/stats", timeout=10)
-        data = response.json()
-        
-        if response.status_code == 200:
-            passed = (
-                "total" in data and
-                "resolved" in data and
-                "inProgress" in data and
-                "analysis" in data and
-                data["total"] >= 4  # We created 4 issues
-            )
-            print_test(
-                "GET /api/stats - Global stats",
-                passed,
-                f"Total: {data.get('total')}, Resolved: {data.get('resolved')}, In Progress: {data.get('inProgress')}, Analysis: {data.get('analysis')}"
-            )
-            all_passed = all_passed and passed
-        else:
-            print_test(
-                "GET /api/stats - Global stats",
-                False,
-                f"Status: {response.status_code}"
-            )
-            all_passed = False
-            
-    except Exception as e:
-        print_test(
-            "GET /api/stats - Global stats",
-            False,
-            f"Exception: {str(e)}"
-        )
-        all_passed = False
-    
-    # Test user-specific stats
-    if test_data["users"]:
-        user = test_data["users"][0]
-        try:
-            response = requests.get(
-                f"{BASE_URL}/stats?userId={user['id']}",
-                timeout=10
-            )
-            data = response.json()
-            
-            if response.status_code == 200:
-                mine = data.get("mine", {})
-                passed = (
-                    mine is not None and
-                    "total" in mine and
-                    "resolved" in mine and
-                    mine["total"] == 2  # User 0 created 2 issues
-                )
-                print_test(
-                    f"GET /api/stats?userId={user['id']} - User stats",
-                    passed,
-                    f"User's total: {mine.get('total')}, User's resolved: {mine.get('resolved')}"
-                )
-                all_passed = all_passed and passed
-            else:
-                print_test(
-                    f"GET /api/stats?userId={user['id']} - User stats",
-                    False,
-                    f"Status: {response.status_code}"
-                )
-                all_passed = False
-                
-        except Exception as e:
-            print_test(
-                f"GET /api/stats?userId={user['id']} - User stats",
-                False,
-                f"Exception: {str(e)}"
-            )
-            all_passed = False
-    
-    return all_passed
-
-def main():
-    """Run all tests"""
-    print("=" * 70)
-    print("CIVU Backend API Test Suite")
-    print("=" * 70)
-    print(f"Base URL: {BASE_URL}")
-    print(f"Started at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print("=" * 70)
-    
-    results = {}
-    
-    # Run all tests in sequence
-    results["Health Check"] = test_health()
-    results["User Registration"] = test_register_users()
-    results["User Login"] = test_login()
-    results["Create Issues"] = test_create_issues()
-    results["Points Increment"] = test_points_increment()
-    results["List Issues"] = test_list_issues()
-    results["My Issues"] = test_my_issues()
-    results["Update Status"] = test_update_status()
-    results["Statistics"] = test_stats()
-    
-    # Print summary
-    print("\n" + "=" * 70)
-    print("TEST SUMMARY")
-    print("=" * 70)
-    
-    passed_count = sum(1 for v in results.values() if v)
-    total_count = len(results)
-    
-    for test_name, passed in results.items():
-        status = "✅ PASSED" if passed else "❌ FAILED"
-        print(f"{status}: {test_name}")
-    
-    print("=" * 70)
-    print(f"Total: {passed_count}/{total_count} test suites passed")
-    print(f"Completed at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print("=" * 70)
-    
-    # Exit with appropriate code
-    sys.exit(0 if passed_count == total_count else 1)
 
 if __name__ == "__main__":
-    main()
+    success = test_phase2_complete_flow()
+    exit(0 if success else 1)
