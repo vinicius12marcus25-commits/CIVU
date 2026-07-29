@@ -19,9 +19,12 @@ import {
   AlertTriangle, Lightbulb, Trash2, Droplets, Trees, Signpost, HelpCircle,
   TrendingUp, CheckCircle2, Clock, Loader2, Search, Menu, Trophy, Shield,
   Heart, MessageCircle, Send, Bell, User, Sparkles, Award, X, ImagePlus, Building2,
-  Eye, EyeOff, Settings, Gift, Ticket, Copy, Check
+  Eye, EyeOff, Settings, Gift, Ticket, Copy, Check, Sun, Moon, Trash, Download, BarChart3
 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
+import { useTheme } from 'next-themes'
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, CartesianGrid, Legend, Area, AreaChart } from 'recharts'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 
 const MapView = dynamic(() => import('@/components/MapView'), { ssr: false, loading: () => <div className="h-full w-full bg-muted animate-pulse rounded-2xl" /> })
 const LocationPicker = dynamic(() => import('@/components/LocationPicker'), { ssr: false, loading: () => <div className="h-[300px] w-full bg-muted animate-pulse rounded-xl" /> })
@@ -98,7 +101,7 @@ function AuthScreen({ onAuth }) {
             {['Buracos', 'Iluminação', 'Lixo', 'Sinalização', 'Árvores'].map(t => <span key={t} className="px-3 py-1 rounded-full bg-white/20 backdrop-blur text-sm">{t}</span>)}
           </div>
         </div>
-        <div className="relative z-10 text-sm text-white/70">© CIVU · Cidadania Urbana Colaborativa</div>
+        <div className="relative z-10 text-sm text-white/70">© CIVU · Cidadania Inteligente para a Vida Urbana</div>
         <div className="absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute top-10 -left-20 h-64 w-64 rounded-full bg-emerald-300/20 blur-3xl" />
       </div>
@@ -569,7 +572,7 @@ function ImprovementsView({ onOpen }) {
 }
 
 // ================= ISSUE CARD =================
-function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatusChange }) {
+function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatusChange, onDelete }) {
   const cat = CAT_MAP[issue.category] || CAT_MAP.outro
   const Icon = cat.icon
   const cover = (issue.photos && issue.photos[0]) || issue.photo
@@ -598,10 +601,31 @@ function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatu
           </div>
           <div className="text-xs text-muted-foreground">{fmtDate(issue.createdAt)}</div>
         </div>
-        {owner && issue.status !== 'Resolvido' && issue.status !== 'Cancelado' && (
+        {owner && (
           <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
-            {issue.status === 'Em análise' && <Button size="sm" variant="outline" className="flex-1" onClick={() => onStatusChange(issue.id, 'Em andamento')}>Em andamento</Button>}
-            <Button size="sm" className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => onResolveClick(issue)}>Marcar resolvida</Button>
+            {issue.status !== 'Resolvido' && issue.status !== 'Cancelado' && (
+              <>
+                {issue.status === 'Em análise' && <Button size="sm" variant="outline" className="flex-1" onClick={() => onStatusChange(issue.id, 'Em andamento')}>Em andamento</Button>}
+                <Button size="sm" className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => onResolveClick(issue)}>Resolvida</Button>
+              </>
+            )}
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 border-destructive/40"><Trash className="h-4 w-4" /></Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Excluir ocorrência?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Esta ação não pode ser desfeita. A ocorrência "{issue.title}" será removida permanentemente junto com seus comentários e curtidas.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => onDelete(issue.id)} className="bg-destructive hover:bg-destructive/90">Excluir</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </div>
         )}
       </CardContent>
@@ -754,9 +778,13 @@ function RewardsView({ user, onUpdated }) {
 }
 
 // ================= SETTINGS =================
-function SettingsView({ user, onLogout }) {
+function SettingsView({ user, onLogout, onUserUpdated }) {
+  const { theme, setTheme } = useTheme()
+  const { canInstall, installed, install } = useInstallPWA()
+  const [orgName, setOrgName] = useState(user.orgName || '')
+  const [savingOrg, setSavingOrg] = useState(false)
   const [prefs, setPrefs] = useState(() => {
-    if (typeof window === 'undefined') return { notifStatus: true, notifComments: true, notifRewards: true, publicProfile: true, showLocation: true, language: 'pt-BR' }
+    if (typeof window === 'undefined') return {}
     try { return JSON.parse(localStorage.getItem('civu_prefs') || '{}') } catch { return {} }
   })
   const set = (k, v) => {
@@ -766,8 +794,81 @@ function SettingsView({ user, onLogout }) {
     toast.success('Preferência salva')
   }
 
+  const toggleGov = async (enable) => {
+    setSavingOrg(true)
+    try {
+      const body = { role: enable ? 'gov' : 'citizen' }
+      if (enable && orgName) body.orgName = orgName
+      const { user: updated } = await api(`/users/${user.id}`, { method: 'PATCH', body })
+      onUserUpdated(updated)
+      toast.success(enable ? 'Modo Órgão ativado!' : 'Modo cidadão restaurado')
+    } catch (e) { toast.error(e.message) }
+    finally { setSavingOrg(false) }
+  }
+
+  const saveOrgName = async () => {
+    if (!orgName.trim()) return
+    setSavingOrg(true)
+    try {
+      const { user: updated } = await api(`/users/${user.id}`, { method: 'PATCH', body: { orgName } })
+      onUserUpdated(updated); toast.success('Nome do órgão salvo')
+    } catch (e) { toast.error(e.message) }
+    finally { setSavingOrg(false) }
+  }
+
+  const isGov = user.role === 'gov'
+
   return (
     <div className="max-w-3xl space-y-6">
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Sun className="h-5 w-5 text-primary" /> Aparência</CardTitle><CardDescription>Personalize o visual do CIVU</CardDescription></CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="font-medium text-sm">Modo escuro</div>
+              <div className="text-xs text-muted-foreground">Reduz o brilho da tela e economiza bateria</div>
+            </div>
+            <div className="flex gap-1 p-1 bg-muted rounded-lg">
+              <button onClick={() => setTheme('light')} className={`px-3 py-1.5 rounded-md text-sm flex items-center gap-1 transition ${theme === 'light' ? 'bg-background shadow' : ''}`}><Sun className="h-4 w-4" /> Claro</button>
+              <button onClick={() => setTheme('dark')} className={`px-3 py-1.5 rounded-md text-sm flex items-center gap-1 transition ${theme === 'dark' ? 'bg-background shadow' : ''}`}><Moon className="h-4 w-4" /> Escuro</button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Download className="h-5 w-5 text-primary" /> Instalar app</CardTitle><CardDescription>Use o CIVU como aplicativo no seu dispositivo</CardDescription></CardHeader>
+        <CardContent>
+          {installed ? (
+            <div className="flex items-center gap-2 text-emerald-600"><CheckCircle2 className="h-5 w-5" /> App instalado no dispositivo</div>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-sm text-muted-foreground">Instale para receber notificações e usar offline. No iPhone: Safari → Compartilhar → "Adicionar à Tela de Início".</div>
+              <Button onClick={install}><Download className="h-4 w-4 mr-1" /> Instalar</Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" /> Modo Órgão Público</CardTitle><CardDescription>Ative para gerenciar ocorrências como representante de um órgão público</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {isGov && (
+            <div className="flex gap-2">
+              <Input value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Nome do órgão (ex: Prefeitura de São Paulo)" />
+              <Button onClick={saveOrgName} disabled={savingOrg}>Salvar</Button>
+            </div>
+          )}
+          <SettingRow
+            label={isGov ? 'Modo Órgão ativo' : 'Ativar Modo Órgão'}
+            desc={isGov ? 'Você pode acessar o painel do órgão e gerenciar todas as ocorrências' : 'Desbloqueia o painel de gestão para atualizar status de ocorrências'}
+            checked={isGov}
+            onChange={toggleGov}
+          />
+          {isGov && <p className="text-xs text-muted-foreground">💡 Cheque o item "Painel do Órgão" no menu lateral para gerenciar ocorrências.</p>}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-primary" /> Notificações</CardTitle><CardDescription>Escolha o que quer receber</CardDescription></CardHeader>
         <CardContent className="space-y-4">
@@ -805,7 +906,7 @@ function SettingsView({ user, onLogout }) {
         <CardContent className="text-sm text-muted-foreground space-y-1">
           <p><b>CIVU</b> · Cidadania Inteligente para a Vida Urbana</p>
           <p>Conta: <span className="font-mono">{user.email}</span></p>
-          <p>Versão 2.1.0</p>
+          <p>Versão 2.2.0</p>
         </CardContent>
       </Card>
 
@@ -831,6 +932,208 @@ function SettingRow({ label, desc, checked, onChange }) {
   )
 }
 
+// ================= THEME + PWA HELPERS =================
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  if (!mounted) return null
+  const isDark = theme === 'dark'
+  return (
+    <Button variant="ghost" size="icon" onClick={() => setTheme(isDark ? 'light' : 'dark')} title={isDark ? 'Modo claro' : 'Modo escuro'}>
+      {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+    </Button>
+  )
+}
+
+function useInstallPWA() {
+  const [prompt, setPrompt] = useState(null)
+  const [installed, setInstalled] = useState(false)
+  useEffect(() => {
+    const onPrompt = (e) => { e.preventDefault(); setPrompt(e) }
+    const onInstalled = () => { setInstalled(true); setPrompt(null) }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', onInstalled)
+    if (window.matchMedia('(display-mode: standalone)').matches) setInstalled(true)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt)
+      window.removeEventListener('appinstalled', onInstalled)
+    }
+  }, [])
+  const install = async () => {
+    if (!prompt) return toast.info('Use o menu do navegador para instalar (Chrome: ⋮ → Instalar CIVU)')
+    prompt.prompt(); const r = await prompt.userChoice
+    if (r.outcome === 'accepted') { setInstalled(true); setPrompt(null) }
+  }
+  return { canInstall: !!prompt, installed, install }
+}
+
+// ================= TREND CHART =================
+function TrendChart() {
+  const [data, setData] = useState(null)
+  useEffect(() => { api('/trend?days=30').then(setData).catch(() => setData({ series: [], byCategory: [] })) }, [])
+  if (!data) return <div className="h-[300px] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+  const catData = data.byCategory.map(c => ({ ...c, label: CAT_MAP[c.category]?.label || c.category }))
+  return (
+    <div className="grid md:grid-cols-2 gap-4">
+      <div>
+        <div className="text-sm font-semibold mb-2 flex items-center gap-1"><TrendingUp className="h-4 w-4 text-primary" /> Últimos 30 dias</div>
+        <ResponsiveContainer width="100%" height={220}>
+          <AreaChart data={data.series}>
+            <defs>
+              <linearGradient id="gCriadas" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10b981" stopOpacity={0.4} />
+                <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+              </linearGradient>
+              <linearGradient id="gResolvidas" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.4} />
+                <stop offset="100%" stopColor="#3b82f6" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+            <XAxis dataKey="date" tickFormatter={(v) => v.slice(5)} fontSize={10} />
+            <YAxis fontSize={10} allowDecimals={false} />
+            <Tooltip labelFormatter={(v) => fmtDate(v)} />
+            <Area type="monotone" dataKey="criadas" stroke="#10b981" strokeWidth={2} fill="url(#gCriadas)" />
+            <Area type="monotone" dataKey="resolvidas" stroke="#3b82f6" strokeWidth={2} fill="url(#gResolvidas)" />
+            <Legend />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <div>
+        <div className="text-sm font-semibold mb-2 flex items-center gap-1"><BarChart3 className="h-4 w-4 text-primary" /> Por categoria</div>
+        <ResponsiveContainer width="100%" height={220}>
+          <BarChart data={catData}>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+            <XAxis dataKey="label" fontSize={10} angle={-15} textAnchor="end" height={60} />
+            <YAxis fontSize={10} allowDecimals={false} />
+            <Tooltip />
+            <Bar dataKey="count" fill="#10b981" radius={[6, 6, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+// ================= GOV PANEL =================
+function GovPanel({ user, onOpen }) {
+  const [issues, setIssues] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState('open')
+  const [cat, setCat] = useState('all')
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const { issues } = await api('/issues')
+      setIssues(issues)
+    } catch (e) { toast.error(e.message) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { load() }, [])
+
+  const updateStatus = async (id, status) => {
+    try {
+      await api(`/issues/${id}/status`, { method: 'PATCH', body: { status, note: `Atualizado pelo órgão ${user.orgName || user.name}` } })
+      toast.success('Status atualizado'); load()
+    } catch (e) { toast.error(e.message) }
+  }
+
+  const filtered = issues.filter(i => {
+    if (filter === 'open' && (i.status === 'Resolvido' || i.status === 'Cancelado')) return false
+    if (filter === 'resolved' && i.status !== 'Resolvido') return false
+    if (cat !== 'all' && i.category !== cat) return false
+    return true
+  })
+
+  const counters = {
+    analise: issues.filter(i => i.status === 'Em análise').length,
+    andamento: issues.filter(i => i.status === 'Em andamento').length,
+    resolvidos: issues.filter(i => i.status === 'Resolvido').length,
+    total: issues.length,
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="civu-gradient text-white rounded-2xl p-6 flex items-center justify-between shadow-lg">
+        <div>
+          <div className="flex items-center gap-2"><Building2 className="h-5 w-5" /><span className="text-sm text-white/80">Painel do Órgão</span></div>
+          <div className="text-2xl font-bold mt-1">{user.orgName || user.name}</div>
+          <div className="text-sm text-white/80">Gestão de ocorrências urbanas</div>
+        </div>
+        <div className="text-right">
+          <div className="text-3xl font-bold">{counters.total}</div>
+          <div className="text-xs text-white/80">Ocorrências totais</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <Card><CardContent className="p-4 text-center"><div className="text-2xl font-bold text-amber-600">{counters.analise}</div><div className="text-xs text-muted-foreground">Em análise</div></CardContent></Card>
+        <Card><CardContent className="p-4 text-center"><div className="text-2xl font-bold text-blue-600">{counters.andamento}</div><div className="text-xs text-muted-foreground">Em andamento</div></CardContent></Card>
+        <Card><CardContent className="p-4 text-center"><div className="text-2xl font-bold text-emerald-600">{counters.resolvidos}</div><div className="text-xs text-muted-foreground">Resolvidos</div></CardContent></Card>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {[{ v: 'open', l: 'Abertas' }, { v: 'resolved', l: 'Resolvidas' }, { v: 'all', l: 'Todas' }].map(f => (
+          <button key={f.v} onClick={() => setFilter(f.v)}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition ${filter === f.v ? 'bg-primary text-white' : 'bg-muted hover:bg-accent'}`}>
+            {f.l}
+          </button>
+        ))}
+        <Select value={cat} onValueChange={setCat}>
+          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas as categorias</SelectItem>
+            {CATEGORIES.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {loading ? <div className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" /></div>
+        : filtered.length === 0 ? <Card><CardContent className="py-12 text-center text-muted-foreground">Nenhuma ocorrência</CardContent></Card>
+        : (
+          <div className="space-y-2">
+            {filtered.map(i => {
+              const catInfo = CAT_MAP[i.category] || CAT_MAP.outro
+              const cover = (i.photos && i.photos[0]) || i.photo
+              return (
+                <Card key={i.id} className="hover:shadow-md transition">
+                  <CardContent className="p-3 flex items-center gap-3">
+                    {cover ? <img src={cover} className="h-16 w-16 rounded-lg object-cover shrink-0" /> :
+                      <div className={`h-16 w-16 rounded-lg flex items-center justify-center shrink-0 ${catInfo.color}`}><catInfo.icon className="h-6 w-6" /></div>}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <div className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${catInfo.color}`}>{catInfo.label}</div>
+                        <Badge variant="outline" className={STATUS_STYLE[i.status] + ' text-[10px]'}>{i.status}</Badge>
+                      </div>
+                      <div className="font-semibold text-sm truncate">{i.title}</div>
+                      <div className="text-xs text-muted-foreground flex items-center gap-1 truncate"><MapPin className="h-3 w-3 shrink-0" />{i.address || i.city} · {i.userName}</div>
+                    </div>
+                    <div className="flex flex-col gap-1 shrink-0">
+                      <Button size="sm" variant="outline" onClick={() => onOpen(i)}>Ver detalhes</Button>
+                      {i.status !== 'Resolvido' && i.status !== 'Cancelado' && (
+                        <Select value="" onValueChange={(v) => updateStatus(i.id, v)}>
+                          <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Mudar status" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Em análise">Em análise</SelectItem>
+                            <SelectItem value="Em andamento">Em andamento</SelectItem>
+                            <SelectItem value="Resolvido">Resolvido</SelectItem>
+                            <SelectItem value="Cancelado">Cancelado</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        )}
+    </div>
+  )
+}
+
 // ================= DASHBOARD =================
 function Dashboard({ user, onLogout, onUserUpdated }) {
   const [view, setView] = useState('home')
@@ -838,6 +1141,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
   const [myIssues, setMyIssues] = useState([])
   const [stats, setStats] = useState({ total: 0, resolved: 0, inProgress: 0, analysis: 0, mine: { total: 0, resolved: 0 } })
   const [notifs, setNotifs] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
   const [search, setSearch] = useState('')
   const [filterCat, setFilterCat] = useState('all')
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -850,7 +1154,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
         api('/issues'), api('/issues/mine?userId=' + user.id),
         api('/stats?userId=' + user.id), api('/notifications?userId=' + user.id),
       ])
-      setIssues(a.issues); setMyIssues(b.issues); setStats(c); setNotifs(d.notifications)
+      setIssues(a.issues); setMyIssues(b.issues); setStats(c); setNotifs(d.notifications); setUnreadCount(d.unread ?? 0)
     } catch (e) { toast.error(e.message) }
   }
   useEffect(() => { load() }, [])
@@ -866,12 +1170,36 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
     catch (e) { toast.error(e.message) }
   }
 
+  const deleteIssue = async (id) => {
+    try { await api(`/issues/${id}?userId=${user.id}`, { method: 'DELETE' }); toast.success('Ocorrência excluída'); load() }
+    catch (e) { toast.error(e.message) }
+  }
+
+  const markAllRead = async () => {
+    const ids = notifs.filter(n => !n.read).map(n => n.id)
+    if (ids.length === 0) return
+    try {
+      await api('/notifications/mark-read', { method: 'POST', body: { userId: user.id, ids } })
+      setNotifs(notifs.map(n => ({ ...n, read: true }))); setUnreadCount(0)
+    } catch (e) { toast.error(e.message) }
+  }
+
+  const markOneRead = async (id) => {
+    try {
+      await api('/notifications/mark-read', { method: 'POST', body: { userId: user.id, ids: [id] } })
+      setNotifs(notifs.map(n => n.id === id ? { ...n, read: true } : n))
+      setUnreadCount(prev => Math.max(0, prev - 1))
+    } catch (e) {}
+  }
+
+  const isGov = user.role === 'gov'
   const navItems = [
     { id: 'home', label: 'Início', icon: Home },
     { id: 'new', label: 'Nova Ocorrência', icon: PlusCircle },
     { id: 'mine', label: 'Minhas Ocorrências', icon: ListChecks },
     { id: 'feed', label: 'Feed da Comunidade', icon: Users },
     { id: 'improvements', label: 'Melhorias', icon: Sparkles },
+    ...(isGov ? [{ id: 'gov', label: 'Painel do Órgão', icon: Building2 }] : []),
     { id: 'rewards', label: 'Resgatar Pontos', icon: Gift },
     { id: 'profile', label: 'Perfil', icon: User },
     { id: 'settings', label: 'Configurações', icon: Settings },
@@ -879,7 +1207,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
   const level = user.level || { name: 'Cidadão', color: '#3b82f6', tier: 1 }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-background text-foreground">
       <aside className={`fixed inset-y-0 left-0 z-40 w-64 civu-gradient text-white transform transition-transform md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6">
           <div className="flex items-center gap-2 text-2xl font-bold mb-8">
@@ -910,31 +1238,39 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
       </aside>
 
       <div className="md:ml-64">
-        <header className="bg-white border-b sticky top-0 z-30 px-4 md:px-8 py-4 flex items-center justify-between">
+        <header className="bg-card border-b sticky top-0 z-30 px-4 md:px-8 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu /></Button>
             <h1 className="text-xl font-bold">{navItems.find(n => n.id === view)?.label}</h1>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="ghost" size="icon" className="relative">
                   <Bell className="h-5 w-5" />
-                  {notifs.length > 0 && <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center">{notifs.length > 9 ? '9+' : notifs.length}</span>}
+                  {unreadCount > 0 && <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center">{unreadCount > 9 ? '9+' : unreadCount}</span>}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-80 p-0" align="end">
-                <div className="p-3 border-b font-semibold">Notificações</div>
+                <div className="p-3 border-b flex items-center justify-between">
+                  <div className="font-semibold">Notificações</div>
+                  {unreadCount > 0 && <button onClick={markAllRead} className="text-xs text-primary hover:underline">Marcar todas</button>}
+                </div>
                 <div className="max-h-96 overflow-y-auto">
                   {notifs.length === 0 ? <div className="p-6 text-center text-sm text-muted-foreground">Sem notificações</div> :
                     notifs.map(n => {
                       const issue = [...issues, ...myIssues].find(i => i.id === n.issueId)
                       return (
-                        <button key={n.id} onClick={() => issue && setDetail(issue)} className="w-full text-left p-3 border-b hover:bg-accent transition">
+                        <button key={n.id} onClick={() => { markOneRead(n.id); if (issue) setDetail(issue) }}
+                          className={`w-full text-left p-3 border-b hover:bg-accent transition ${n.read ? 'opacity-60' : 'bg-primary/5'}`}>
                           <div className="flex items-start gap-2">
-                            <div className={`mt-1 h-2 w-2 rounded-full shrink-0 ${n.type === 'status' ? 'bg-blue-500' : 'bg-emerald-500'}`} />
+                            <div className={`mt-1 h-2 w-2 rounded-full shrink-0 ${n.read ? 'bg-muted-foreground' : (n.type === 'status' ? 'bg-blue-500' : 'bg-emerald-500')}`} />
                             <div className="flex-1 min-w-0">
-                              <div className="text-xs font-medium truncate">{n.issueTitle}</div>
+                              <div className="text-xs font-medium truncate flex items-center gap-1">
+                                {!n.read && <span className="text-[10px] font-bold text-primary">•</span>}
+                                {n.issueTitle}
+                              </div>
                               <div className="text-xs text-muted-foreground line-clamp-2">{n.text}</div>
                               <div className="text-[10px] text-muted-foreground">{fmtDateTime(n.at)}</div>
                             </div>
@@ -953,12 +1289,13 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
         <main className="p-4 md:p-8">
           {view === 'home' && <HomeView stats={stats} issues={issues} user={user} onQuickAction={setView} onOpen={setDetail} />}
           {view === 'new' && <NewIssueForm user={user} onCreated={() => { load(); setView('mine') }} />}
-          {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} />}
+          {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} onDelete={deleteIssue} />}
           {view === 'feed' && <FeedView issues={filtered} user={user} search={search} setSearch={setSearch} filterCat={filterCat} setFilterCat={setFilterCat} onOpen={setDetail} />}
           {view === 'improvements' && <ImprovementsView onOpen={setDetail} />}
+          {view === 'gov' && isGov && <GovPanel user={user} onOpen={setDetail} />}
           {view === 'rewards' && <RewardsView user={user} onUpdated={onUserUpdated} />}
           {view === 'profile' && <ProfileView user={user} onUpdated={onUserUpdated} />}
-          {view === 'settings' && <SettingsView user={user} onLogout={onLogout} />}
+          {view === 'settings' && <SettingsView user={user} onLogout={onLogout} onUserUpdated={onUserUpdated} />}
         </main>
       </div>
 
@@ -995,6 +1332,10 @@ function HomeView({ stats, issues, user, onQuickAction, onOpen }) {
         <StatCard label="Resolvidos" value={stats.resolved} icon={CheckCircle2} color="text-emerald-600 bg-emerald-100" />
       </div>
       <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><TrendingUp className="h-5 w-5 text-primary" /> Tendência da cidade</CardTitle><CardDescription>Últimos 30 dias · criadas vs resolvidas + distribuição por categoria</CardDescription></CardHeader>
+        <CardContent><TrendChart /></CardContent>
+      </Card>
+      <Card>
         <CardHeader><CardTitle>Mapa da comunidade</CardTitle><CardDescription>Todas as ocorrências ativas</CardDescription></CardHeader>
         <CardContent><div className="h-[500px]"><MapView issues={issues} /></div></CardContent>
       </Card>
@@ -1009,9 +1350,9 @@ function StatCard({ label, value, icon: Icon, color }) {
     </CardContent></Card>
   )
 }
-function MyIssuesView({ issues, user, onOpen, onResolveClick, onStatusChange }) {
+function MyIssuesView({ issues, user, onOpen, onResolveClick, onStatusChange, onDelete }) {
   if (!issues.length) return <Card><CardContent className="py-16 text-center"><ListChecks className="h-12 w-12 mx-auto text-muted-foreground mb-3" /><p className="text-muted-foreground">Nenhuma ocorrência ainda</p></CardContent></Card>
-  return <div className="grid md:grid-cols-2 gap-4">{issues.map(i => <IssueCard key={i.id} issue={i} user={user} owner onOpen={onOpen} onResolveClick={onResolveClick} onStatusChange={onStatusChange} />)}</div>
+  return <div className="grid md:grid-cols-2 gap-4">{issues.map(i => <IssueCard key={i.id} issue={i} user={user} owner onOpen={onOpen} onResolveClick={onResolveClick} onStatusChange={onStatusChange} onDelete={onDelete} />)}</div>
 }
 function FeedView({ issues, user, search, setSearch, filterCat, setFilterCat, onOpen }) {
   return (

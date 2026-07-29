@@ -272,6 +272,66 @@ backend:
         agent: "testing"
         comment: "✅ GET /api/issues?status=Resolvido filter works correctly. Returns only issues with matching status. Verified resolved issue appears in filtered results with status='Resolvido'."
 
+  - task: "DELETE /api/issues/:id?userId=USER_ID endpoint (Phase 4)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ DELETE /api/issues/:id?userId=USER_ID works correctly with permission checks. Owner can delete their own issue (200 {deleted: true}). Non-owner regular user gets 403 'Sem permissão'. Gov user (role='gov') can delete ANY issue (200). Missing userId query param returns 400 'userId obrigatório'. After delete, GET /api/issues correctly excludes deleted issues."
+
+  - task: "PATCH /api/users/:id with role and orgName fields (Phase 4)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ PATCH /api/users/:id now accepts 'role' and 'orgName' fields. Tested with body {role: 'gov', orgName: 'Prefeitura Teste'} returns 200 with updated user. GET /api/users/:id correctly returns role='gov' and orgName='Prefeitura Teste' after update."
+
+  - task: "GET /api/notifications with read field and unread count (Phase 4)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/notifications?userId=... now returns {notifications, unread} structure. Each notification has 'read: boolean' field. 'unread' is the count of unread notifications. Newly-generated notifications are read=false initially. Tested with 2 notifications, both initially unread."
+
+  - task: "POST /api/notifications/mark-read endpoint (Phase 4)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/notifications/mark-read with body {userId, ids: [id1, id2]} works correctly. After calling, specified notifications have read=true. Unread count decreases accordingly. Tested marking 1 notification as read, unread count decreased from 2 to 1."
+
+  - task: "GET /api/trend?days=30 endpoint (Phase 4)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/trend?days=30 returns correct structure: 'series' array with 30 items, each having {date: 'YYYY-MM-DD', criadas: number, resolvidas: number}. 'byCategory' array with {category: string, count: number}. Verified creating issues bumps 'criadas' for today (tested with 4 criadas). Verified resolving issues bumps 'resolvidas' for today (tested with 2 resolvidas)."
+
 
 frontend:
   - task: "Auth screen + Dashboard + New Issue + My Issues + Feed with map"
@@ -288,13 +348,13 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "2.0"
-  test_sequence: 2
+  version: "3.0"
+  test_sequence: 3
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Phase 2 endpoints testing complete"
+    - "Phase 4 endpoints testing complete"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -306,3 +366,5 @@ agent_communication:
     message: "✅ BACKEND TESTING COMPLETE - ALL TESTS PASSED (9/9 test suites). Comprehensive testing performed on all endpoints: Health check, Auth (register with duplicate check, login with valid/invalid credentials), Issues CRUD (create with points increment, list with filters, mine, status updates with history), and Stats (global and user-specific). All endpoints returning correct status codes, data structures, and business logic working as expected. Backend is production-ready."
   - agent: "testing"
     message: "✅ PHASE 2 BACKEND TESTING COMPLETE - ALL 16 TESTS PASSED. Comprehensive flow testing performed: Auth endpoints now return level object based on points. New endpoints tested: GET /api/users/:id (returns user with level, 7 achievements, stats), PATCH /api/users/:id (profile updates), POST /api/issues with photos array (up to 5), POST /api/issues/:id/like (toggle tested), POST /api/issues/:id/comment (+2 points), POST /api/issues/:id/resolve (+25 points to reporter, photosAfter array), GET /api/issues/:id (single issue detail), GET /api/notifications (status changes + comments from others), GET /api/issues?status=Resolvido (filter working). Points system verified: User A got 35 points (10 create + 25 resolve), User B got 2 points (comment). Achievements system verified: 'first' and 'transform' unlocked correctly. All Phase 2 features working perfectly."
+  - agent: "testing"
+    message: "✅ PHASE 4 BACKEND TESTING COMPLETE - ALL 18 TESTS PASSED. Comprehensive testing of NEW/UPDATED endpoints: 1) DELETE /api/issues/:id?userId=USER_ID - Owner can delete (200), non-owner denied (403 'Sem permissão'), gov user can delete any issue (200), missing userId returns 400. Deleted issues correctly excluded from GET /api/issues. 2) PATCH /api/users/:id - Now accepts 'role' and 'orgName' fields, verified with role='gov' and orgName='Prefeitura Teste'. 3) GET /api/notifications?userId=... - Returns {notifications, unread} structure, each notification has 'read: boolean' field, newly-generated notifications are read=false initially. 4) POST /api/notifications/mark-read - Marks specific notifications as read, unread count decreases correctly (tested 2→1). 5) GET /api/trend?days=30 - Returns 'series' array (30 items with date, criadas, resolvidas) and 'byCategory' array. Verified creating issues bumps criadas (4 tested), resolving issues bumps resolvidas (2 tested). Complete test flow executed: User A (regular) and User B (gov) created, A created 2 issues, trend verified, A deleted 1 issue, B (gov) deleted A's other issue, notifications tested with read/unread functionality. All Phase 4 features working perfectly."

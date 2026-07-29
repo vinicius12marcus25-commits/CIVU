@@ -149,7 +149,7 @@ async function handleRoute(request, method, segments) {
   if (userMatch && method === 'PATCH') {
     const id = userMatch[1]
     const body = await readBody(request)
-    const allowed = ['name', 'phone', 'city', 'state', 'password']
+    const allowed = ['name', 'phone', 'city', 'state', 'password', 'role', 'orgName']
     const $set = {}
     for (const k of allowed) if (body[k] !== undefined && body[k] !== '') $set[k] = body[k]
     if (Object.keys($set).length === 0) return err('Nada para atualizar')
@@ -276,38 +276,85 @@ async function handleRoute(request, method, segments) {
     const { _id, ...safe } = issue
     return ok({ issue: safe })
   }
+  if (detailMatch && method === 'DELETE') {
+    const id = detailMatch[1]
+    const url = new URL(request.url)
+    const userId = url.searchParams.get('userId')
+    if (!userId) return err('userId obrigatório')
+    const issue = await db.collection('issues').findOne({ id })
+    if (!issue) return err('Não encontrado', 404)
+    const user = await db.collection('users').findOne({ id: userId })
+    if (issue.userId !== userId && user?.role !== 'gov') return err('Sem permissão', 403)
+    await db.collection('issues').deleteOne({ id })
+    return ok({ deleted: true })
+  }
+
+  // ---------- NOTIFICATIONS READ ----------
+  if (path === '/notifications/mark-read' && method === 'POST') {
+    const { userId, ids } = await readBody(request)
+    if (!userId) return err('userId obrigatório')
+    const arr = Array.isArray(ids) ? ids : []
+    await db.collection('users').updateOne(
+      { id: userId },
+      { $addToSet: { readNotifs: { $each: arr } } }
+    )
+    return ok({ ok: true })
+  }
 
   // ---------- NOTIFICATIONS ----------
   if (path === '/notifications' && method === 'GET') {
     const url = new URL(request.url)
     const userId = url.searchParams.get('userId')
     if (!userId) return err('userId obrigatório')
+    const currentUser = await db.collection('users').findOne({ id: userId })
+    const readSet = new Set(currentUser?.readNotifs || [])
     const mine = await db.collection('issues').find({ userId }).sort({ createdAt: -1 }).limit(50).toArray()
     const items = []
     for (const it of mine) {
-      // status changes (skip the very first "Em análise" registration)
       const hist = (it.history || []).slice(1)
       for (const h of hist) {
-        items.push({
-          id: `${it.id}-s-${h.at}`,
-          type: 'status', issueId: it.id, issueTitle: it.title,
-          text: `Status alterado para "${h.status}"`,
-          at: h.at, status: h.status,
-        })
+        const nid = `${it.id}-s-${h.at}`
+        items.push({ id: nid, type: 'status', issueId: it.id, issueTitle: it.title, text: `Status alterado para "${h.status}"`, at: h.at, status: h.status, read: readSet.has(nid) })
       }
-      // new comments (not from me)
       for (const c of (it.comments || [])) {
         if (c.userId === userId) continue
-        items.push({
-          id: `${it.id}-c-${c.id}`,
-          type: 'comment', issueId: it.id, issueTitle: it.title,
-          text: `${c.userName} comentou: "${(c.text || '').slice(0, 60)}"`,
-          at: c.at,
-        })
+        const nid = `${it.id}-c-${c.id}`
+        items.push({ id: nid, type: 'comment', issueId: it.id, issueTitle: it.title, text: `${c.userName} comentou: "${(c.text || '').slice(0, 60)}"`, at: c.at, read: readSet.has(nid) })
       }
     }
     items.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
-    return ok({ notifications: items.slice(0, 40) })
+    return ok({ notifications: items.slice(0, 40), unread: items.filter(i => !i.read).length })
+  }
+
+  // ---------- TREND ----------
+  if (path === '/trend' && method === 'GET') {
+    const url = new URL(request.url)
+    const days = parseInt(url.searchParams.get('days') || '30')
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+    const all = await db.collection('issues').find({ createdAt: { $gte: since.toISOString() } }).toArray()
+    // series by day
+    const byDay = {}
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000)
+      const k = d.toISOString().slice(0, 10)
+      byDay[k] = { date: k, criadas: 0, resolvidas: 0 }
+    }
+    for (const it of all) {
+      const k = (it.createdAt || '').slice(0, 10)
+      if (byDay[k]) byDay[k].criadas++
+      if (it.status === 'Resolvido' && it.resolvedAt) {
+        const rk = it.resolvedAt.slice(0, 10)
+        if (byDay[rk]) byDay[rk].resolvidas++
+      }
+    }
+    const byCategory = {}
+    for (const it of all) {
+      byCategory[it.category] = (byCategory[it.category] || 0) + 1
+    }
+    return ok({
+      series: Object.values(byDay),
+      byCategory: Object.entries(byCategory).map(([k, v]) => ({ category: k, count: v })),
+    })
   }
 
   // ---------- STATS ----------
