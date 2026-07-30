@@ -90,19 +90,27 @@ const fmtDateTime = (s) => new Date(s).toLocaleString('pt-BR', { day: '2-digit',
 
 // ================= AUTH =================
 function AuthScreen({ onAuth }) {
-  const [mode, setMode] = useState('login')
+  const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot'
   const [loading, setLoading] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
-  const [form, setForm] = useState({ email: '', password: '', name: '', phone: '', city: '', state: '' })
+  const [showNewPwd, setShowNewPwd] = useState(false)
+  const [form, setForm] = useState({ email: '', password: '', name: '', phone: '', city: '', state: '', newPassword: '' })
 
   const submit = async (e) => {
     e.preventDefault(); setLoading(true)
     try {
-      const endpoint = mode === 'login' ? '/auth/login' : '/auth/register'
-      const { user } = await api(endpoint, { method: 'POST', body: form })
-      localStorage.setItem('civu_user', JSON.stringify(user))
-      toast.success(mode === 'login' ? 'Bem-vindo de volta!' : 'Cadastro realizado!')
-      onAuth(user)
+      if (mode === 'forgot') {
+        await api('/auth/reset-password', { method: 'POST', body: { email: form.email, newPassword: form.newPassword } })
+        toast.success('Senha redefinida! Faça login com a nova senha.')
+        setMode('login')
+        setForm(f => ({ ...f, password: '', newPassword: '' }))
+      } else {
+        const endpoint = mode === 'login' ? '/auth/login' : '/auth/register'
+        const { user } = await api(endpoint, { method: 'POST', body: form })
+        localStorage.setItem('civu_user', JSON.stringify(user))
+        toast.success(mode === 'login' ? 'Bem-vindo de volta!' : 'Cadastro realizado!')
+        onAuth(user)
+      }
     } catch (e) { toast.error(e.message) }
     finally { setLoading(false) }
   }
@@ -128,8 +136,16 @@ function AuthScreen({ onAuth }) {
       <div className="md:w-1/2 flex items-center justify-center p-6 md:p-12 bg-background">
         <Card className="w-full max-w-md border-0 shadow-none">
           <CardHeader>
-            <CardTitle className="text-2xl">{mode === 'login' ? 'Entrar' : 'Criar conta'}</CardTitle>
-            <CardDescription>{mode === 'login' ? 'Acesse sua conta para continuar' : 'Junte-se à sua comunidade'}</CardDescription>
+            <CardTitle className="text-2xl">
+              {mode === 'login' && 'Entrar'}
+              {mode === 'register' && 'Criar conta'}
+              {mode === 'forgot' && 'Recuperar senha'}
+            </CardTitle>
+            <CardDescription>
+              {mode === 'login' && 'Acesse sua conta para continuar'}
+              {mode === 'register' && 'Junte-se à sua comunidade'}
+              {mode === 'forgot' && 'Informe seu e-mail e crie uma nova senha'}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={submit} className="space-y-4">
@@ -137,32 +153,62 @@ function AuthScreen({ onAuth }) {
                 <>
                   <div><Label>Nome completo</Label><Input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div><Label>Telefone</Label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="(11) 99999-9999" /></div>
-                    <div><Label>Estado</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="SP" maxLength={2} /></div>
+                    <div><Label>Telefone</Label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="(89) 99999-9999" /></div>
+                    <div><Label>Estado</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} placeholder="PI" maxLength={2} /></div>
                   </div>
-                  <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="São Paulo" /></div>
+                  <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="Floriano" /></div>
                 </>
               )}
               <div><Label>E-mail</Label><Input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
-              <div>
-                <Label>Senha</Label>
-                <div className="relative">
-                  <Input type={showPwd ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} className="pr-10" />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'}>
-                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {mode !== 'forgot' && (
+                <div>
+                  <Label>Senha</Label>
+                  <div className="relative">
+                    <Input type={showPwd ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} className="pr-10" />
+                    <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'}>
+                      {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {mode === 'forgot' && (
+                <div>
+                  <Label>Nova senha</Label>
+                  <div className="relative">
+                    <Input type={showNewPwd ? 'text' : 'password'} required value={form.newPassword} onChange={e => setForm({ ...form, newPassword: e.target.value })} minLength={4} className="pr-10" placeholder="Mínimo 4 caracteres" />
+                    <button type="button" onClick={() => setShowNewPwd(!showNewPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1">
+                      {showNewPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {mode === 'login' && (
+                <div className="text-right">
+                  <button type="button" onClick={() => setMode('forgot')} className="text-xs text-primary hover:underline">
+                    Esqueceu a senha?
                   </button>
                 </div>
-              </div>
+              )}
               <Button type="submit" className="w-full h-11 text-base" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {mode === 'login' ? 'Entrar' : 'Cadastrar'}
+                {mode === 'login' && 'Entrar'}
+                {mode === 'register' && 'Cadastrar'}
+                {mode === 'forgot' && 'Redefinir senha'}
               </Button>
-              <div className="text-center text-sm text-muted-foreground">
-                {mode === 'login' ? 'Não tem conta?' : 'Já tem conta?'}{' '}
-                <button type="button" className="text-primary font-semibold hover:underline" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-                  {mode === 'login' ? 'Cadastre-se' : 'Entrar'}
-                </button>
-              </div>
+              {mode === 'forgot' ? (
+                <div className="text-center text-sm">
+                  <button type="button" className="text-primary font-semibold hover:underline" onClick={() => setMode('login')}>
+                    ← Voltar para o login
+                  </button>
+                </div>
+              ) : (
+                <div className="text-center text-sm text-muted-foreground">
+                  {mode === 'login' ? 'Não tem conta?' : 'Já tem conta?'}{' '}
+                  <button type="button" className="text-primary font-semibold hover:underline" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
+                    {mode === 'login' ? 'Cadastre-se' : 'Entrar'}
+                  </button>
+                </div>
+              )}
             </form>
           </CardContent>
         </Card>

@@ -132,10 +132,11 @@ async function handleRoute(request, method, segments) {
     const body = await readBody(request)
     const { name, email, phone, city, state, password } = body
     if (!name || !email || !password) return err('Nome, e-mail e senha são obrigatórios')
-    const existing = await db.collection('users').findOne({ email: email.toLowerCase() })
+    const emailLower = (email || '').toLowerCase().trim()
+    const existing = await db.collection('users').findOne({ email: emailLower })
     if (existing) return err('E-mail já cadastrado', 409)
     const user = {
-      id: uuidv4(), name, email: email.toLowerCase(), phone: phone || '',
+      id: uuidv4(), name, email: emailLower, phone: phone || '',
       city: city || '', state: state || '', password, avatarSeed: name.charAt(0).toUpperCase(),
       points: 0, createdAt: new Date().toISOString(),
     }
@@ -147,10 +148,30 @@ async function handleRoute(request, method, segments) {
   if (path === '/auth/login' && method === 'POST') {
     const { email, password } = await readBody(request)
     if (!email || !password) return err('E-mail e senha obrigatórios')
-    const user = await db.collection('users').findOne({ email: email.toLowerCase(), password })
-    if (!user) return err('Credenciais inválidas', 401)
-    const { password: _, _id, ...safe } = user
+    const emailLower = (email || '').toLowerCase().trim()
+    const existing = await db.collection('users').findOne({ email: emailLower })
+    if (!existing) return err('E-mail não cadastrado. Faça o cadastro primeiro.', 404)
+    if (existing.password !== password) return err('Senha incorreta. Use "Esqueceu a senha?" para redefinir.', 401)
+    const { password: _, _id, ...safe } = existing
     return ok({ user: { ...safe, level: levelFromPoints(safe.points), isMaster: isMaster(safe.email) } })
+  }
+
+  // ---------- PASSWORD RESET (MVP: no verification) ----------
+  if (path === '/auth/reset-password' && method === 'POST') {
+    const { email, newPassword } = await readBody(request)
+    if (!email || !newPassword) return err('E-mail e nova senha obrigatórios')
+    if (newPassword.length < 4) return err('Senha deve ter pelo menos 4 caracteres')
+    const user = await db.collection('users').findOne({ email: email.toLowerCase() })
+    if (!user) return err('E-mail não encontrado', 404)
+    await db.collection('users').updateOne({ id: user.id }, { $set: { password: newPassword } })
+    return ok({ success: true, message: 'Senha atualizada. Faça login com a nova senha.' })
+  }
+
+  if (path === '/auth/check-email' && method === 'POST') {
+    const { email } = await readBody(request)
+    if (!email) return err('E-mail obrigatório')
+    const user = await db.collection('users').findOne({ email: email.toLowerCase() })
+    return ok({ exists: !!user })
   }
 
   // ---------- USERS ----------
@@ -286,8 +307,7 @@ async function handleRoute(request, method, segments) {
     if (!userId || !text) return err('Comentário vazio')
     const comment = { id: uuidv4(), userId, userName: userName || 'Cidadão', text, at: new Date().toISOString() }
     await db.collection('issues').updateOne({ id }, { $push: { comments: comment } })
-    // reward +2 pts for commenter
-    await db.collection('users').updateOne({ id: userId }, { $inc: { points: 2 } })
+    // Points on comment removed - user only earns points when gov resolves their issue
     return ok({ comment })
   }
 

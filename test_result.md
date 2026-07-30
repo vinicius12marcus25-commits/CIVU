@@ -344,6 +344,78 @@ backend:
         agent: "testing"
         comment: "✅ Master email restriction working correctly. Only vinicius12marcus25@gmail.com and annaalycefranco@gmail.com can become 'gov' role. Non-master emails get 403 'Sem permissão para ativar Modo Órgão nesta conta' when trying to PATCH role='gov'. Both master emails verified: isMaster=true in auth responses, can successfully PATCH role='gov' with orgName. Points system changes verified: POST /api/issues no longer awards +10 points (user stays at 0 points after creating issue), POST /api/issues/:id/resolve still awards +25 points to the original reporter. All 10 test cases passed."
 
+  - task: "POST /api/auth/reset-password endpoint (Bug-fix)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Password reset endpoint working correctly. POST /api/auth/reset-password with body {email, newPassword} successfully updates password. Returns 200 with {success: true, message}. Returns 404 'E-mail não encontrado' for non-existent email. Returns 400 'Senha deve ter pelo menos 4 caracteres' for passwords < 4 chars. After reset, old password fails with 401, new password works with 200. All 6 sub-tests passed."
+
+  - task: "POST /api/auth/check-email endpoint (Bug-fix)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Email existence check endpoint working correctly. POST /api/auth/check-email with body {email} returns {exists: true} for registered emails and {exists: false} for non-existent emails. Both test cases passed."
+
+  - task: "Updated login error messages (Bug-fix)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Login error messages updated correctly. POST /api/auth/login returns 404 with message 'E-mail não cadastrado. Faça o cadastro primeiro.' for non-registered emails. Returns 401 with message 'Senha incorreta. Use \"Esqueceu a senha?\" para redefinir.' for wrong passwords. Both error messages contain expected Portuguese text. All tests passed."
+
+  - task: "Removed points on comment (Bug-fix)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Points on comment correctly removed. POST /api/issues/:id/comment no longer awards +2 points to commenter. Tested with User B commenting on User A's issue - User B's points remained at 0 before and after commenting. Points system change verified successfully."
+
+  - task: "Email normalization on register and login (Bug-fix)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Email normalization working correctly. Emails are normalized using .toLowerCase().trim() on both register and login. Tested registering with '  TESTMIX-{ts}@Example.COM  ' (spaces + uppercase) and successfully logging in with 'testmix-{ts}@example.com' (lowercase, no spaces). Email stored in database is correctly normalized. Both tests passed."
+
+  - task: "Master email protection verification (Bug-fix)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Master email protection still active and working correctly. Master email vinicius12marcus25@gmail.com has isMaster=true, can successfully PATCH role='gov' with orgName='Prefeitura Teste' (returns 200). Non-master random email has isMaster=false, attempting PATCH role='gov' returns 403 'Sem permissão para ativar Modo Órgão nesta conta'. Both test cases passed."
+
 
 frontend:
   - task: "Auth screen + Dashboard + New Issue + My Issues + Feed with map"
@@ -360,13 +432,13 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "3.0"
-  test_sequence: 4
+  version: "4.0"
+  test_sequence: 5
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Master email restriction testing complete"
+    - "Bug-fix testing complete - all 6 features verified"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -374,6 +446,16 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Phase 1 MVP complete. Please test all backend endpoints under /api. Use unique emails per test run. Photos come as base64 data URLs but for test purposes null is fine."
+  - agent: "main"
+    message: |
+      Bug fix batch. Please test these specific changes:
+      1) NEW: POST /api/auth/reset-password body {email, newPassword} - should update the password for that email. If email doesn't exist -> 404. If newPassword < 4 chars -> 400. After success -> user should be able to login with new password.
+      2) NEW: POST /api/auth/check-email body {email} -> returns {exists: bool}
+      3) UPDATED: POST /api/auth/login now returns better errors: 404 "E-mail não cadastrado" when email not found; 401 "Senha incorreta" when password wrong.
+      4) UPDATED: POST /api/issues/:id/comment NO LONGER awards +2 points. Create a comment and verify commenter's points did NOT increase.
+      5) VERIFY: emails are normalized (lowercase + trim) on register and login. Test registering "  User@Example.com  " and then logging in with "user@example.com".
+      6) VERIFY existing master-email protection still works: only vinicius12marcus25@gmail.com and annaalycefranco@gmail.com can PATCH role='gov'.
+      Report any failures.
   - agent: "testing"
     message: "✅ BACKEND TESTING COMPLETE - ALL TESTS PASSED (9/9 test suites). Comprehensive testing performed on all endpoints: Health check, Auth (register with duplicate check, login with valid/invalid credentials), Issues CRUD (create with points increment, list with filters, mine, status updates with history), and Stats (global and user-specific). All endpoints returning correct status codes, data structures, and business logic working as expected. Backend is production-ready."
   - agent: "testing"
@@ -382,3 +464,41 @@ agent_communication:
     message: "✅ PHASE 4 BACKEND TESTING COMPLETE - ALL 18 TESTS PASSED. Comprehensive testing of NEW/UPDATED endpoints: 1) DELETE /api/issues/:id?userId=USER_ID - Owner can delete (200), non-owner denied (403 'Sem permissão'), gov user can delete any issue (200), missing userId returns 400. Deleted issues correctly excluded from GET /api/issues. 2) PATCH /api/users/:id - Now accepts 'role' and 'orgName' fields, verified with role='gov' and orgName='Prefeitura Teste'. 3) GET /api/notifications?userId=... - Returns {notifications, unread} structure, each notification has 'read: boolean' field, newly-generated notifications are read=false initially. 4) POST /api/notifications/mark-read - Marks specific notifications as read, unread count decreases correctly (tested 2→1). 5) GET /api/trend?days=30 - Returns 'series' array (30 items with date, criadas, resolvidas) and 'byCategory' array. Verified creating issues bumps criadas (4 tested), resolving issues bumps resolvidas (2 tested). Complete test flow executed: User A (regular) and User B (gov) created, A created 2 issues, trend verified, A deleted 1 issue, B (gov) deleted A's other issue, notifications tested with read/unread functionality. All Phase 4 features working perfectly."
   - agent: "testing"
     message: "✅ MASTER EMAIL RESTRICTION TESTING COMPLETE - ALL 10 TESTS PASSED. Verified master email restriction for 'gov' role: 1) Non-master emails (random-test@example.com) have isMaster=false in auth responses, attempting PATCH /api/users/:id with role='gov' returns 403 'Sem permissão para ativar Modo Órgão nesta conta', role remains undefined/not 'gov' after failed PATCH. 2) Master email vinicius12marcus25@gmail.com has isMaster=true, can successfully PATCH role='gov' with orgName='Prefeitura Teste', GET /api/users/:id confirms role='gov', isMaster=true, orgName set correctly. 3) Master email annaalycefranco@gmail.com also has isMaster=true and can become 'gov'. 4) Points system changes verified: POST /api/issues no longer awards +10 points (user stays at 0 points after creating issue), POST /api/issues/:id/resolve still awards +25 points to the original reporter (verified 0→25 points). All master email restriction and points system requirements working correctly."
+  - agent: "testing"
+    message: |
+      ✅ BUG-FIX TESTING COMPLETE - ALL 6 TEST CASES PASSED (100% success rate)
+      
+      Comprehensive testing of all requested bug fixes at https://civu-urban.preview.emergentagent.com/api:
+      
+      1. ✅ POST /api/auth/reset-password - Password reset flow (6/6 sub-tests passed)
+         - User registration and password reset successful
+         - Old password correctly rejected with 401 "Senha incorreta..."
+         - New password login successful with 200
+         - Non-existent email returns 404 "E-mail não encontrado"
+         - Short password (<4 chars) returns 400 with validation message
+      
+      2. ✅ POST /api/auth/check-email - Email existence check (2/2 tests passed)
+         - Existing email returns {exists: true}
+         - Non-existent email returns {exists: false}
+      
+      3. ✅ Updated login error messages (2/2 tests passed)
+         - Non-registered email returns 404 "E-mail não cadastrado. Faça o cadastro primeiro."
+         - Wrong password returns 401 "Senha incorreta. Use 'Esqueceu a senha?' para redefinir."
+      
+      4. ✅ Removed points on comment (6/6 tests passed)
+         - User A and B registered successfully
+         - User A created issue
+         - User B's points before comment: 0
+         - User B posted comment successfully
+         - User B's points after comment: 0 (NO +2 points awarded - bug fix verified)
+      
+      5. ✅ Email normalization (2/2 tests passed)
+         - Registered with "  TESTMIX-{ts}@Example.COM  " (spaces + uppercase)
+         - Stored as "testmix-{ts}@example.com" (normalized)
+         - Login with normalized email successful
+      
+      6. ✅ Master email protection (2/2 tests passed)
+         - Master email vinicius12marcus25@gmail.com can PATCH role='gov' (200)
+         - Non-master email CANNOT PATCH role='gov' (403 "Sem permissão para ativar Modo Órgão nesta conta")
+      
+      All bug fixes implemented correctly and working as expected. No failures detected.
