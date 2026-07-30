@@ -210,7 +210,7 @@ async function handleRoute(request, method, segments) {
       createdAt: new Date().toISOString(),
     }
     await db.collection('issues').insertOne(issue)
-    await db.collection('users').updateOne({ id: userId }, { $inc: { points: 10 } })
+    // Points on create removed - user only earns points when gov resolves the issue
     const { _id, ...safe } = issue
     return ok({ issue: safe })
   }

@@ -690,15 +690,9 @@ function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatu
         </div>
         {owner && (
           <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
-            {issue.status !== 'Resolvido' && issue.status !== 'Cancelado' && (
-              <>
-                {issue.status === 'Em análise' && <Button size="sm" variant="outline" className="flex-1" onClick={() => onStatusChange(issue.id, 'Em andamento')}>Em andamento</Button>}
-                <Button size="sm" className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={() => onResolveClick(issue)}>Resolvida</Button>
-              </>
-            )}
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 border-destructive/40"><Trash className="h-4 w-4" /></Button>
+                <Button size="sm" variant="outline" className="flex-1 text-destructive hover:bg-destructive/10 border-destructive/40"><Trash className="h-4 w-4 mr-1" /> Excluir</Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
@@ -732,7 +726,7 @@ const REWARD_CATEGORIES = [
   { value: 'compras', label: 'Compras', emoji: '📦' },
 ]
 
-function RewardsView({ user, onUpdated }) {
+function RewardsView({ user, onUpdated, onChange }) {
   const [rewards, setRewards] = useState([])
   const [redemptions, setRedemptions] = useState([])
   const [loading, setLoading] = useState(true)
@@ -748,7 +742,7 @@ function RewardsView({ user, onUpdated }) {
     } catch (e) { toast.error(e.message) }
     finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [user.points])
 
   const redeem = async (r) => {
     if ((user.points || 0) < r.cost) return toast.error('Pontos insuficientes')
@@ -756,6 +750,7 @@ function RewardsView({ user, onUpdated }) {
     try {
       const res = await api('/rewards/redeem', { method: 'POST', body: { userId: user.id, rewardId: r.id } })
       onUpdated({ ...user, points: res.points })
+      onChange?.()
       setJustRedeemed(res.redemption)
       load()
       toast.success('Recompensa resgatada! 🎉')
@@ -1104,7 +1099,7 @@ function TrendChart() {
 }
 
 // ================= GOV PANEL =================
-function GovPanel({ user, onOpen }) {
+function GovPanel({ user, onOpen, onResolveClick, refreshTick }) {
   const [issues, setIssues] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('open')
@@ -1118,13 +1113,17 @@ function GovPanel({ user, onOpen }) {
     } catch (e) { toast.error(e.message) }
     finally { setLoading(false) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [refreshTick])
 
   const updateStatus = async (id, status) => {
     try {
       await api(`/issues/${id}/status`, { method: 'PATCH', body: { status, note: `Atualizado pelo órgão ${user.orgName || user.name}` } })
       toast.success('Status atualizado'); load()
     } catch (e) { toast.error(e.message) }
+  }
+
+  const openResolve = (issue) => {
+    onResolveClick(issue)
   }
 
   const filtered = issues.filter(i => {
@@ -1200,15 +1199,13 @@ function GovPanel({ user, onOpen }) {
                     <div className="flex flex-col gap-1 shrink-0">
                       <Button size="sm" variant="outline" onClick={() => onOpen(i)}>Ver detalhes</Button>
                       {i.status !== 'Resolvido' && i.status !== 'Cancelado' && (
-                        <Select value="" onValueChange={(v) => updateStatus(i.id, v)}>
-                          <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Mudar status" /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="Em análise">Em análise</SelectItem>
-                            <SelectItem value="Em andamento">Em andamento</SelectItem>
-                            <SelectItem value="Resolvido">Resolvido</SelectItem>
-                            <SelectItem value="Cancelado">Cancelado</SelectItem>
-                          </SelectContent>
-                        </Select>
+                        <div className="flex gap-1">
+                          {i.status === 'Em análise' && (
+                            <Button size="sm" variant="outline" className="h-8 text-xs bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700" onClick={() => updateStatus(i.id, 'Em andamento')}>Em andamento</Button>
+                          )}
+                          <Button size="sm" className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700" onClick={() => openResolve(i)}>Resolver + fotos</Button>
+                          <Button size="sm" variant="outline" className="h-8 text-xs text-destructive border-destructive/40" onClick={() => updateStatus(i.id, 'Cancelado')}>Cancelar</Button>
+                        </div>
                       )}
                     </div>
                   </CardContent>
@@ -1234,17 +1231,25 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [detail, setDetail] = useState(null)
   const [resolveTarget, setResolveTarget] = useState(null)
+  const [refreshTick, setRefreshTick] = useState(0)
 
   const load = async () => {
     try {
-      const [a, b, c, d] = await Promise.all([
+      const [a, b, c, d, u] = await Promise.all([
         api('/issues'), api('/issues/mine?userId=' + user.id),
         api('/stats?userId=' + user.id), api('/notifications?userId=' + user.id),
+        api('/users/' + user.id).catch(() => null),
       ])
       setIssues(a.issues); setMyIssues(b.issues); setStats(c); setNotifs(d.notifications); setUnreadCount(d.unread ?? 0)
+      // Keep global user object (points/level) in sync
+      if (u?.user && (u.user.points !== user.points || u.user.role !== user.role)) {
+        onUserUpdated(u.user)
+      }
     } catch (e) { toast.error(e.message) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [refreshTick])
+
+  const bumpRefresh = () => setRefreshTick(t => t + 1)
 
   const filtered = useMemo(() => issues.filter(i => {
     if (filterCat !== 'all' && i.category !== filterCat) return false
@@ -1253,12 +1258,12 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
   }), [issues, filterCat, search])
 
   const updateStatus = async (id, status) => {
-    try { await api(`/issues/${id}/status`, { method: 'PATCH', body: { status } }); toast.success('Status atualizado'); load() }
+    try { await api(`/issues/${id}/status`, { method: 'PATCH', body: { status } }); toast.success('Status atualizado'); bumpRefresh() }
     catch (e) { toast.error(e.message) }
   }
 
   const deleteIssue = async (id) => {
-    try { await api(`/issues/${id}?userId=${user.id}`, { method: 'DELETE' }); toast.success('Ocorrência excluída'); load() }
+    try { await api(`/issues/${id}?userId=${user.id}`, { method: 'DELETE' }); toast.success('Ocorrência excluída'); bumpRefresh() }
     catch (e) { toast.error(e.message) }
   }
 
@@ -1372,15 +1377,15 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
           {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} onDelete={deleteIssue} />}
           {view === 'feed' && <FeedView issues={filtered} user={user} search={search} setSearch={setSearch} filterCat={filterCat} setFilterCat={setFilterCat} onOpen={setDetail} />}
           {view === 'improvements' && <ImprovementsView onOpen={setDetail} />}
-          {view === 'gov' && isGov && <GovPanel user={user} onOpen={setDetail} />}
-          {view === 'rewards' && <RewardsView user={user} onUpdated={onUserUpdated} />}
+          {view === 'gov' && isGov && <GovPanel user={user} onOpen={setDetail} onResolveClick={setResolveTarget} refreshTick={refreshTick} />}
+          {view === 'rewards' && <RewardsView user={user} onUpdated={onUserUpdated} onChange={bumpRefresh} />}
           {view === 'profile' && <ProfileView user={user} onUpdated={onUserUpdated} />}
           {view === 'settings' && <SettingsView user={user} onLogout={onLogout} onUserUpdated={onUserUpdated} />}
         </main>
       </div>
 
-      <IssueDetail issue={detail} user={user} onClose={() => setDetail(null)} onChanged={load} />
-      <ResolveDialog issue={resolveTarget} onClose={() => setResolveTarget(null)} onResolved={() => { setResolveTarget(null); load() }} />
+      <IssueDetail issue={detail} user={user} onClose={() => setDetail(null)} onChanged={bumpRefresh} />
+      <ResolveDialog issue={resolveTarget} onClose={() => setResolveTarget(null)} onResolved={() => { setResolveTarget(null); bumpRefresh() }} />
     </div>
   )
 }
