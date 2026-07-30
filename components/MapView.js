@@ -25,7 +25,7 @@ function FlyTo({ center }) {
   return null
 }
 
-export default function MapView({ issues = [], center = [-23.5505, -46.6333], zoom = 12, height = '500px', focusIssue = null }) {
+export default function MapView({ issues = [], center = [-6.7669, -43.0231], zoom = 13, height = '500px', focusIssue = null }) {
   const [mounted, setMounted] = useState(false)
   const [mapKey] = useState(() => 'm-' + Math.random().toString(36).slice(2))
   const mapRef = useRef(null)

@@ -65,6 +65,26 @@ async function fileToDataUrl(file) {
   })
 }
 
+// Floriano - PI, Brasil (padrão da cidade)
+const DEFAULT_CENTER = [-6.7669, -43.0231]
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1&accept-language=pt-BR`, {
+      headers: { 'Accept': 'application/json' }
+    })
+    if (!r.ok) return null
+    const d = await r.json()
+    const a = d.address || {}
+    const addressParts = [a.road, a.house_number, a.suburb || a.neighbourhood || a.city_district].filter(Boolean).join(', ')
+    return {
+      address: addressParts || d.display_name?.split(',').slice(0, 3).join(',') || '',
+      city: a.city || a.town || a.village || a.municipality || '',
+      state: (a.state_code || a.state || '').slice(0, 2).toUpperCase(),
+    }
+  } catch { return null }
+}
+
 const fmtDate = (s) => new Date(s).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const fmtDateTime = (s) => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
@@ -90,9 +110,9 @@ function AuthScreen({ onAuth }) {
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
       <div className="civu-gradient md:w-1/2 p-8 md:p-12 flex flex-col justify-between text-white relative overflow-hidden">
-        <div className="relative z-10 flex items-center gap-2 text-2xl font-bold">
-          <div className="h-10 w-10 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center"><MapPin className="h-6 w-6" /></div>
-          CIVU
+        <div className="relative z-10 flex items-center gap-3">
+          <img src="/civu-logo.jpg" alt="CIVU" className="h-14 w-14 rounded-xl bg-white object-cover shadow-lg" />
+          <div className="text-2xl font-bold">CIVU</div>
         </div>
         <div className="relative z-10 space-y-6 my-auto py-12">
           <h1 className="text-4xl md:text-5xl font-bold leading-tight">Cidadania Inteligente<br/>para a<br/><span className="text-emerald-200">Vida Urbana.</span></h1>
@@ -153,18 +173,50 @@ function AuthScreen({ onAuth }) {
 
 // ================= NEW ISSUE (multi-photo) =================
 function NewIssueForm({ user, onCreated }) {
-  const [form, setForm] = useState({ title: '', description: '', category: 'buraco', address: '', city: user.city || '', state: user.state || '' })
-  const [pos, setPos] = useState([-23.5505, -46.6333])
+  const [form, setForm] = useState({ title: '', description: '', category: 'buraco', address: '', city: user.city || 'Floriano', state: user.state || 'PI' })
+  const [pos, setPos] = useState(DEFAULT_CENTER)
   const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(false)
+  const [gpsLoading, setGpsLoading] = useState(false)
 
   const useGPS = () => {
     if (!navigator.geolocation) return toast.error('GPS não disponível')
+    setGpsLoading(true)
     navigator.geolocation.getCurrentPosition(
-      (p) => { setPos([p.coords.latitude, p.coords.longitude]); toast.success('Localização capturada!') },
-      () => toast.error('Não foi possível obter GPS')
+      async (p) => {
+        const lat = p.coords.latitude, lng = p.coords.longitude
+        setPos([lat, lng])
+        toast.success('Localização capturada! Buscando endereço...')
+        const geo = await reverseGeocode(lat, lng)
+        if (geo) {
+          setForm(f => ({ ...f, address: geo.address || f.address, city: geo.city || f.city, state: geo.state || f.state }))
+          toast.success('Endereço preenchido automaticamente 📍')
+        }
+        setGpsLoading(false)
+      },
+      () => { setGpsLoading(false); toast.error('Não foi possível obter GPS') },
+      { enableHighAccuracy: true, timeout: 10000 }
     )
   }
+
+  // Auto-fill address when user picks on map
+  useEffect(() => {
+    let cancelled = false
+    const t = setTimeout(async () => {
+      if (pos && (pos[0] !== DEFAULT_CENTER[0] || pos[1] !== DEFAULT_CENTER[1])) {
+        const geo = await reverseGeocode(pos[0], pos[1])
+        if (!cancelled && geo) {
+          setForm(f => ({
+            ...f,
+            address: geo.address || f.address,
+            city: geo.city || f.city,
+            state: geo.state || f.state,
+          }))
+        }
+      }
+    }, 800)
+    return () => { cancelled = true; clearTimeout(t) }
+  }, [pos])
 
   const onPhotos = async (e) => {
     const files = Array.from(e.target.files || [])
@@ -235,7 +287,9 @@ function NewIssueForm({ user, onCreated }) {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label>Localização no mapa</Label>
-              <Button type="button" variant="outline" size="sm" onClick={useGPS}><Locate className="mr-1 h-4 w-4" /> Usar GPS</Button>
+              <Button type="button" variant="outline" size="sm" onClick={useGPS} disabled={gpsLoading}>
+                {gpsLoading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Locate className="mr-1 h-4 w-4" />} Usar GPS
+              </Button>
             </div>
             <LocationPicker value={pos} onChange={setPos} />
             <p className="text-xs text-muted-foreground">📍 Clique no mapa para ajustar. Coords: {pos[0].toFixed(4)}, {pos[1].toFixed(4)}</p>
@@ -278,6 +332,17 @@ function IssueDetail({ issue, user, onClose, onChanged }) {
     } catch (e) { toast.error(e.message) }
     finally { setSending(false) }
   }
+
+  const deleteComment = async (commentId) => {
+    try {
+      await api(`/issues/${current.id}/comment/${commentId}?userId=${user.id}`, { method: 'DELETE' })
+      setCurrent({ ...current, comments: (current.comments || []).filter(c => c.id !== commentId) })
+      toast.success('Comentário excluído')
+      onChanged?.()
+    } catch (e) { toast.error(e.message) }
+  }
+
+  const isGov = user.role === 'gov'
 
   return (
     <Dialog open={!!issue} onOpenChange={(o) => !o && onClose()}>
@@ -329,15 +394,23 @@ function IssueDetail({ issue, user, onClose, onChanged }) {
         <div className="border-t pt-3 space-y-3">
           <div className="text-sm font-semibold">Comentários ({(current.comments || []).length})</div>
           <div className="space-y-2 max-h-48 overflow-y-auto">
-            {(current.comments || []).map(c => (
-              <div key={c.id} className="flex items-start gap-2">
-                <Avatar className="h-7 w-7"><AvatarFallback className="text-xs bg-primary/10 text-primary">{c.userName?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
-                <div className="flex-1 bg-muted/50 rounded-lg p-2">
-                  <div className="text-xs font-semibold">{c.userName} · <span className="font-normal text-muted-foreground">{fmtDateTime(c.at)}</span></div>
-                  <div className="text-sm">{c.text}</div>
+            {(current.comments || []).map(c => {
+              const canDelete = c.userId === user.id || current.userId === user.id || isGov
+              return (
+                <div key={c.id} className="flex items-start gap-2 group">
+                  <Avatar className="h-7 w-7"><AvatarFallback className="text-xs bg-primary/10 text-primary">{c.userName?.[0]?.toUpperCase()}</AvatarFallback></Avatar>
+                  <div className="flex-1 bg-muted/50 rounded-lg p-2 relative">
+                    <div className="text-xs font-semibold">{c.userName} · <span className="font-normal text-muted-foreground">{fmtDateTime(c.at)}</span></div>
+                    <div className="text-sm break-words">{c.text}</div>
+                    {canDelete && (
+                      <button onClick={() => deleteComment(c.id)} title="Excluir comentário" className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition text-destructive hover:bg-destructive/10 rounded p-1">
+                        <Trash className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
             {(!current.comments || current.comments.length === 0) && <div className="text-xs text-muted-foreground italic">Seja o primeiro a comentar.</div>}
           </div>
           <form onSubmit={sendComment} className="flex gap-2">
@@ -430,7 +503,7 @@ function ProfileView({ user, onUpdated }) {
   const load = async () => {
     try { const r = await api(`/users/${user.id}`); setData(r) } catch (e) { toast.error(e.message) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [user.points, user.id])
 
   const save = async (e) => {
     e.preventDefault(); setSaving(true)
@@ -538,8 +611,10 @@ function ImprovementsView({ onOpen }) {
       </Card>
       <div className="grid md:grid-cols-2 gap-4">
         {items.map(i => {
-          const before = (i.photos && i.photos[0]) || i.photo
-          const after = i.photosAfter?.[0]
+          const beforePhotos = (i.photos && i.photos.length > 0) ? i.photos : (i.photo ? [i.photo] : [])
+          const before = beforePhotos[0]
+          const afterPhotos = i.photosAfter || []
+          const after = afterPhotos[0]
           const cat = CAT_MAP[i.category] || CAT_MAP.outro
           return (
             <Card key={i.id} className="overflow-hidden hover:shadow-lg transition cursor-pointer" onClick={() => onOpen(i)}>
@@ -547,10 +622,12 @@ function ImprovementsView({ onOpen }) {
                 <div className="relative">
                   {before ? <img src={before} alt="antes" className="w-full h-48 object-cover" /> : <div className={`h-48 flex items-center justify-center ${cat.color}`}><cat.icon className="h-12 w-12 opacity-40" /></div>}
                   <div className="absolute top-2 left-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded">ANTES</div>
+                  {beforePhotos.length > 1 && <div className="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-0.5"><Camera className="h-2.5 w-2.5" />{beforePhotos.length}</div>}
                 </div>
                 <div className="relative">
-                  {after ? <img src={after} alt="depois" className="w-full h-48 object-cover" /> : <div className="h-48 flex items-center justify-center bg-emerald-50"><CheckCircle2 className="h-12 w-12 text-emerald-500" /></div>}
+                  {after ? <img src={after} alt="depois" className="w-full h-48 object-cover" /> : <div className="h-48 flex items-center justify-center bg-emerald-50 dark:bg-emerald-950"><CheckCircle2 className="h-12 w-12 text-emerald-500" /></div>}
                   <div className="absolute top-2 left-2 bg-emerald-500 text-white text-xs font-bold px-2 py-1 rounded">DEPOIS</div>
+                  {afterPhotos.length > 1 && <div className="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-full flex items-center gap-0.5"><Camera className="h-2.5 w-2.5" />{afterPhotos.length}</div>}
                 </div>
               </div>
               <CardContent className="p-4">
@@ -575,11 +652,21 @@ function ImprovementsView({ onOpen }) {
 function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatusChange, onDelete }) {
   const cat = CAT_MAP[issue.category] || CAT_MAP.outro
   const Icon = cat.icon
-  const cover = (issue.photos && issue.photos[0]) || issue.photo
+  const photos = (issue.photos && issue.photos.length > 0) ? issue.photos : (issue.photo ? [issue.photo] : [])
+  const cover = photos[0]
   const liked = issue.likedBy?.includes(user.id)
   return (
     <Card className="overflow-hidden hover:shadow-lg transition cursor-pointer" onClick={() => onOpen(issue)}>
-      {cover ? <img src={cover} alt={issue.title} className="w-full h-48 object-cover" /> : (
+      {cover ? (
+        <div className="relative">
+          <img src={cover} alt={issue.title} className="w-full h-48 object-cover" />
+          {photos.length > 1 && (
+            <div className="absolute bottom-2 right-2 bg-black/60 text-white text-xs px-2 py-0.5 rounded-full flex items-center gap-1">
+              <Camera className="h-3 w-3" /> {photos.length}
+            </div>
+          )}
+        </div>
+      ) : (
         <div className={`h-48 flex items-center justify-center ${cat.color}`}><Icon className="h-16 w-16 opacity-40" /></div>
       )}
       <CardContent className="p-4 space-y-3">
@@ -1211,7 +1298,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
       <aside className={`fixed inset-y-0 left-0 z-40 w-64 civu-gradient text-white transform transition-transform md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6">
           <div className="flex items-center gap-2 text-2xl font-bold mb-8">
-            <div className="h-10 w-10 rounded-xl bg-white/20 flex items-center justify-center"><MapPin className="h-6 w-6" /></div>
+            <img src="/civu-logo.jpg" alt="CIVU" className="h-10 w-10 rounded-xl bg-white object-cover shadow" />
             CIVU
           </div>
           <nav className="space-y-1">
@@ -1384,7 +1471,18 @@ function App() {
     setReady(true)
   }, [])
   const logout = () => { localStorage.removeItem('civu_user'); setUser(null) }
-  const updateUser = (u) => { setUser(u); localStorage.setItem('civu_user', JSON.stringify(u)) }
+  const updateUser = async (u) => {
+    // Merge and refetch from server to keep points/level in sync
+    setUser(u)
+    localStorage.setItem('civu_user', JSON.stringify(u))
+    try {
+      const r = await api(`/users/${u.id}`)
+      if (r.user) {
+        setUser(r.user)
+        localStorage.setItem('civu_user', JSON.stringify(r.user))
+      }
+    } catch {}
+  }
   if (!ready) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
   if (!user) return <AuthScreen onAuth={updateUser} />
   return <Dashboard user={user} onLogout={logout} onUserUpdated={updateUser} />

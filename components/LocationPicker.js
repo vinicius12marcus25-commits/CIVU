@@ -22,7 +22,7 @@ function ClickHandler({ onPick }) {
 }
 
 export default function LocationPicker({ value, onChange }) {
-  const [pos, setPos] = useState(value || [-23.5505, -46.6333])
+  const [pos, setPos] = useState(value || [-6.7669, -43.0231])
   const [mounted, setMounted] = useState(false)
   const [mapKey] = useState(() => 'lp-' + Math.random().toString(36).slice(2))
   const mapRef = useRef(null)

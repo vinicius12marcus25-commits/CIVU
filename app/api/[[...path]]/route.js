@@ -56,18 +56,31 @@ async function computeAchievements(db, user) {
 
 // ---------- REWARDS CATALOG ----------
 const REWARDS = [
-  { id: 'r1', title: 'R$ 20 OFF no Supermercado Extra', category: 'supermercado', cost: 100, icon: '🛒', partner: 'Extra', description: 'Cupom de R$20 em compras acima de R$100', color: '#ef4444' },
-  { id: 'r2', title: 'R$ 50 OFF no Carrefour', category: 'supermercado', cost: 250, icon: '🛒', partner: 'Carrefour', description: 'Cupom de R$50 em compras acima de R$200', color: '#dc2626' },
-  { id: 'r3', title: '10% OFF em passagens LATAM', category: 'viagens', cost: 400, icon: '✈️', partner: 'LATAM', description: 'Desconto de 10% em passagens nacionais', color: '#0ea5e9' },
-  { id: 'r4', title: 'Diária grátis em pousadas', category: 'viagens', cost: 800, icon: '🏨', partner: 'Booking Local', description: '1 diária em pousadas parceiras', color: '#0891b2' },
-  { id: 'r5', title: 'Combo iFood R$ 30 OFF', category: 'alimentacao', cost: 150, icon: '🍔', partner: 'iFood', description: 'Desconto de R$30 em pedidos acima de R$60', color: '#f59e0b' },
-  { id: 'r6', title: 'Ingresso Cinemark 50% OFF', category: 'lazer', cost: 120, icon: '🎬', partner: 'Cinemark', description: 'Meia entrada em qualquer sessão', color: '#8b5cf6' },
-  { id: 'r7', title: 'R$ 40 OFF na Drogaria SP', category: 'farmacia', cost: 180, icon: '💊', partner: 'Drogaria SP', description: 'Desconto em medicamentos e cosméticos', color: '#10b981' },
-  { id: 'r8', title: 'Uber R$ 25 OFF (3 corridas)', category: 'transporte', cost: 90, icon: '🚗', partner: 'Uber', description: 'R$25 dividido em 3 corridas', color: '#111827' },
-  { id: 'r9', title: 'Netflix 1 mês grátis', category: 'lazer', cost: 300, icon: '🎥', partner: 'Netflix', description: 'Plano Padrão por 1 mês', color: '#dc2626' },
-  { id: 'r10', title: 'Amazon R$ 100 OFF', category: 'compras', cost: 500, icon: '📦', partner: 'Amazon', description: 'Desconto em compras acima de R$300', color: '#f97316' },
-  { id: 'r11', title: 'Spotify Premium 3 meses', category: 'lazer', cost: 200, icon: '🎵', partner: 'Spotify', description: 'Premium por 3 meses', color: '#059669' },
-  { id: 'r12', title: 'Livraria Cultura R$ 30 OFF', category: 'compras', cost: 130, icon: '📚', partner: 'Cultura', description: 'Desconto em livros e ebooks', color: '#a16207' },
+  // Supermercados
+  { id: 'sm1', title: 'R$ 15 OFF no São Jorge Batista', category: 'supermercado', cost: 80, icon: '🛒', partner: 'São Jorge Batista', description: 'Desconto em compras acima de R$80', color: '#ef4444' },
+  { id: 'sm2', title: 'R$ 20 OFF no Quaresma', category: 'supermercado', cost: 100, icon: '🛒', partner: 'Quaresma', description: 'Cupom em compras acima de R$100', color: '#dc2626' },
+  { id: 'sm3', title: 'R$ 25 OFF no Carvalho', category: 'supermercado', cost: 130, icon: '🛒', partner: 'Carvalho', description: 'Desconto em compras acima de R$120', color: '#f43f5e' },
+  { id: 'sm4', title: 'R$ 30 OFF no Mix Mateus', category: 'supermercado', cost: 150, icon: '🛒', partner: 'Mix Mateus', description: 'Cupom em compras acima de R$150', color: '#e11d48' },
+  { id: 'sm5', title: 'R$ 20 OFF no Garoto', category: 'supermercado', cost: 100, icon: '🛒', partner: 'Garoto', description: 'Cupom em compras acima de R$100', color: '#be123c' },
+  // Viagens (pousadas)
+  { id: 'v1', title: 'Diária no Hotel Rio Parnaíba', category: 'viagens', cost: 500, icon: '🏨', partner: 'Hotel Rio Parnaíba', description: '1 diária padrão em Floriano/PI', color: '#0891b2' },
+  { id: 'v2', title: 'Diária no Garoto Park Hotel', category: 'viagens', cost: 600, icon: '🏨', partner: 'Garoto Park Hotel', description: '1 diária padrão com café da manhã', color: '#0e7490' },
+  // Alimentação
+  { id: 'a1', title: 'R$ 25 OFF no Aí que Fome', category: 'alimentacao', cost: 130, icon: '🍔', partner: 'Aí que Fome', description: 'Desconto em pedidos acima de R$50', color: '#f59e0b' },
+  { id: 'a2', title: 'R$ 30 OFF no iFood', category: 'alimentacao', cost: 150, icon: '🍔', partner: 'iFood', description: 'Desconto em pedidos acima de R$60', color: '#ea580c' },
+  // Lazer
+  { id: 'l1', title: 'Ingresso AABB', category: 'lazer', cost: 200, icon: '🏊', partner: 'AABB', description: 'Diária no clube AABB Floriano', color: '#8b5cf6' },
+  { id: 'l2', title: 'Ingresso Flori Park', category: 'lazer', cost: 180, icon: '🎢', partner: 'Flori Park', description: 'Entrada no parque aquático', color: '#7c3aed' },
+  // Farmácia
+  { id: 'f1', title: 'R$ 30 OFF na Farmácia Globo', category: 'farmacia', cost: 150, icon: '💊', partner: 'Farmácia Globo', description: 'Desconto em medicamentos e cosméticos', color: '#10b981' },
+  { id: 'f2', title: 'R$ 40 OFF na Pague Menos', category: 'farmacia', cost: 200, icon: '💊', partner: 'Pague Menos', description: 'Desconto em toda a loja', color: '#059669' },
+  // Transporte
+  { id: 't1', title: 'R$ 25 OFF em corridas 99', category: 'transporte', cost: 90, icon: '🚗', partner: '99', description: 'R$25 dividido em corridas', color: '#f97316' },
+  { id: 't2', title: 'Passagem de ônibus grátis', category: 'transporte', cost: 250, icon: '🚌', partner: 'Rodoviária Floriano', description: 'Passagem intermunicipal a escolher', color: '#0ea5e9' },
+  // Compras online
+  { id: 'c1', title: 'R$ 40 OFF no Mercado Livre', category: 'compras', cost: 200, icon: '📦', partner: 'Mercado Livre', description: 'Desconto em compras acima de R$150', color: '#facc15' },
+  { id: 'c2', title: 'R$ 30 OFF na Shopee', category: 'compras', cost: 150, icon: '🛍️', partner: 'Shopee', description: 'Desconto em compras acima de R$100', color: '#f97316' },
+  { id: 'c3', title: 'R$ 100 OFF na Amazon', category: 'compras', cost: 500, icon: '📦', partner: 'Amazon', description: 'Desconto em compras acima de R$300', color: '#f59e0b' },
 ]
 
 // ---------------- ROUTES ----------------
@@ -266,6 +279,25 @@ async function handleRoute(request, method, segments) {
     // reward +2 pts for commenter
     await db.collection('users').updateOne({ id: userId }, { $inc: { points: 2 } })
     return ok({ comment })
+  }
+
+  const commentDeleteMatch = path.match(/^\/issues\/([^\/]+)\/comment\/([^\/]+)$/)
+  if (commentDeleteMatch && method === 'DELETE') {
+    const issueId = commentDeleteMatch[1]
+    const commentId = commentDeleteMatch[2]
+    const url = new URL(request.url)
+    const userId = url.searchParams.get('userId')
+    if (!userId) return err('userId obrigatório')
+    const issue = await db.collection('issues').findOne({ id: issueId })
+    if (!issue) return err('Ocorrência não encontrada', 404)
+    const comment = (issue.comments || []).find(c => c.id === commentId)
+    if (!comment) return err('Comentário não encontrado', 404)
+    const user = await db.collection('users').findOne({ id: userId })
+    // Owner do comment OR dono da issue OR gov can delete
+    const canDelete = comment.userId === userId || issue.userId === userId || user?.role === 'gov'
+    if (!canDelete) return err('Sem permissão', 403)
+    await db.collection('issues').updateOne({ id: issueId }, { $pull: { comments: { id: commentId } } })
+    return ok({ deleted: true })
   }
 
   const detailMatch = path.match(/^\/issues\/([^\/]+)$/)
