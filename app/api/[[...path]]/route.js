@@ -5,6 +5,10 @@ import { v4 as uuidv4 } from 'uuid'
 const MONGO_URL = process.env.MONGO_URL
 const DB_NAME = process.env.DB_NAME || 'civu_db'
 
+// E-mails autorizados a ativar o Modo Órgão Público
+const MASTER_EMAILS = ['vinicius12marcus25@gmail.com', 'annaalycefranco@gmail.com']
+const isMaster = (email) => MASTER_EMAILS.includes((email || '').toLowerCase())
+
 let cachedClient = null
 async function getDb() {
   if (!cachedClient) {
@@ -137,7 +141,7 @@ async function handleRoute(request, method, segments) {
     }
     await db.collection('users').insertOne(user)
     const { password: _, _id, ...safe } = user
-    return ok({ user: { ...safe, level: levelFromPoints(safe.points) } })
+    return ok({ user: { ...safe, level: levelFromPoints(safe.points), isMaster: isMaster(safe.email) } })
   }
 
   if (path === '/auth/login' && method === 'POST') {
@@ -146,7 +150,7 @@ async function handleRoute(request, method, segments) {
     const user = await db.collection('users').findOne({ email: email.toLowerCase(), password })
     if (!user) return err('Credenciais inválidas', 401)
     const { password: _, _id, ...safe } = user
-    return ok({ user: { ...safe, level: levelFromPoints(safe.points) } })
+    return ok({ user: { ...safe, level: levelFromPoints(safe.points), isMaster: isMaster(safe.email) } })
   }
 
   // ---------- USERS ----------
@@ -157,11 +161,17 @@ async function handleRoute(request, method, segments) {
     if (!user) return err('Não encontrado', 404)
     const { password: _, _id, ...safe } = user
     const ach = await computeAchievements(db, user)
-    return ok({ user: { ...safe, level: levelFromPoints(safe.points) }, ...ach })
+    return ok({ user: { ...safe, level: levelFromPoints(safe.points), isMaster: isMaster(safe.email) }, ...ach })
   }
   if (userMatch && method === 'PATCH') {
     const id = userMatch[1]
     const body = await readBody(request)
+    const target = await db.collection('users').findOne({ id })
+    if (!target) return err('Não encontrado', 404)
+    // Only master emails may become 'gov'
+    if (body.role === 'gov' && !isMaster(target.email)) {
+      return err('Sem permissão para ativar Modo Órgão nesta conta', 403)
+    }
     const allowed = ['name', 'phone', 'city', 'state', 'password', 'role', 'orgName']
     const $set = {}
     for (const k of allowed) if (body[k] !== undefined && body[k] !== '') $set[k] = body[k]
@@ -169,7 +179,7 @@ async function handleRoute(request, method, segments) {
     await db.collection('users').updateOne({ id }, { $set })
     const user = await db.collection('users').findOne({ id })
     const { password: _, _id, ...safe } = user
-    return ok({ user: { ...safe, level: levelFromPoints(safe.points) } })
+    return ok({ user: { ...safe, level: levelFromPoints(safe.points), isMaster: isMaster(safe.email) } })
   }
 
   // ---------- ISSUES LIST/CREATE ----------

@@ -332,6 +332,18 @@ backend:
         agent: "testing"
         comment: "✅ GET /api/trend?days=30 returns correct structure: 'series' array with 30 items, each having {date: 'YYYY-MM-DD', criadas: number, resolvidas: number}. 'byCategory' array with {category: string, count: number}. Verified creating issues bumps 'criadas' for today (tested with 4 criadas). Verified resolving issues bumps 'resolvidas' for today (tested with 2 resolvidas)."
 
+  - task: "Master email restriction for 'gov' role and points system changes"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Master email restriction working correctly. Only vinicius12marcus25@gmail.com and annaalycefranco@gmail.com can become 'gov' role. Non-master emails get 403 'Sem permissão para ativar Modo Órgão nesta conta' when trying to PATCH role='gov'. Both master emails verified: isMaster=true in auth responses, can successfully PATCH role='gov' with orgName. Points system changes verified: POST /api/issues no longer awards +10 points (user stays at 0 points after creating issue), POST /api/issues/:id/resolve still awards +25 points to the original reporter. All 10 test cases passed."
+
 
 frontend:
   - task: "Auth screen + Dashboard + New Issue + My Issues + Feed with map"
@@ -349,12 +361,12 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "3.0"
-  test_sequence: 3
+  test_sequence: 4
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Phase 4 endpoints testing complete"
+    - "Master email restriction testing complete"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -368,3 +380,5 @@ agent_communication:
     message: "✅ PHASE 2 BACKEND TESTING COMPLETE - ALL 16 TESTS PASSED. Comprehensive flow testing performed: Auth endpoints now return level object based on points. New endpoints tested: GET /api/users/:id (returns user with level, 7 achievements, stats), PATCH /api/users/:id (profile updates), POST /api/issues with photos array (up to 5), POST /api/issues/:id/like (toggle tested), POST /api/issues/:id/comment (+2 points), POST /api/issues/:id/resolve (+25 points to reporter, photosAfter array), GET /api/issues/:id (single issue detail), GET /api/notifications (status changes + comments from others), GET /api/issues?status=Resolvido (filter working). Points system verified: User A got 35 points (10 create + 25 resolve), User B got 2 points (comment). Achievements system verified: 'first' and 'transform' unlocked correctly. All Phase 2 features working perfectly."
   - agent: "testing"
     message: "✅ PHASE 4 BACKEND TESTING COMPLETE - ALL 18 TESTS PASSED. Comprehensive testing of NEW/UPDATED endpoints: 1) DELETE /api/issues/:id?userId=USER_ID - Owner can delete (200), non-owner denied (403 'Sem permissão'), gov user can delete any issue (200), missing userId returns 400. Deleted issues correctly excluded from GET /api/issues. 2) PATCH /api/users/:id - Now accepts 'role' and 'orgName' fields, verified with role='gov' and orgName='Prefeitura Teste'. 3) GET /api/notifications?userId=... - Returns {notifications, unread} structure, each notification has 'read: boolean' field, newly-generated notifications are read=false initially. 4) POST /api/notifications/mark-read - Marks specific notifications as read, unread count decreases correctly (tested 2→1). 5) GET /api/trend?days=30 - Returns 'series' array (30 items with date, criadas, resolvidas) and 'byCategory' array. Verified creating issues bumps criadas (4 tested), resolving issues bumps resolvidas (2 tested). Complete test flow executed: User A (regular) and User B (gov) created, A created 2 issues, trend verified, A deleted 1 issue, B (gov) deleted A's other issue, notifications tested with read/unread functionality. All Phase 4 features working perfectly."
+  - agent: "testing"
+    message: "✅ MASTER EMAIL RESTRICTION TESTING COMPLETE - ALL 10 TESTS PASSED. Verified master email restriction for 'gov' role: 1) Non-master emails (random-test@example.com) have isMaster=false in auth responses, attempting PATCH /api/users/:id with role='gov' returns 403 'Sem permissão para ativar Modo Órgão nesta conta', role remains undefined/not 'gov' after failed PATCH. 2) Master email vinicius12marcus25@gmail.com has isMaster=true, can successfully PATCH role='gov' with orgName='Prefeitura Teste', GET /api/users/:id confirms role='gov', isMaster=true, orgName set correctly. 3) Master email annaalycefranco@gmail.com also has isMaster=true and can become 'gov'. 4) Points system changes verified: POST /api/issues no longer awards +10 points (user stays at 0 points after creating issue), POST /api/issues/:id/resolve still awards +25 points to the original reporter (verified 0→25 points). All master email restriction and points system requirements working correctly."

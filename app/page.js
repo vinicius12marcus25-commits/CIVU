@@ -932,12 +932,13 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
         </CardContent>
       </Card>
 
+      {user.isMaster && (
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" /> Modo Órgão Público</CardTitle><CardDescription>Ative para gerenciar ocorrências como representante de um órgão público</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           {isGov && (
             <div className="flex gap-2">
-              <Input value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Nome do órgão (ex: Prefeitura de São Paulo)" />
+              <Input value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Nome do órgão (ex: Prefeitura de Floriano)" />
               <Button onClick={saveOrgName} disabled={savingOrg}>Salvar</Button>
             </div>
           )}
@@ -950,6 +951,7 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
           {isGov && <p className="text-xs text-muted-foreground">💡 Cheque o item "Painel do Órgão" no menu lateral para gerenciar ocorrências.</p>}
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-primary" /> Notificações</CardTitle><CardDescription>Escolha o que quer receber</CardDescription></CardHeader>
