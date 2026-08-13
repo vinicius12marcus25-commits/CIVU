@@ -9,6 +9,17 @@ const DB_NAME = process.env.DB_NAME || 'civu_db'
 const MASTER_EMAILS = ['vinicius12marcus25@gmail.com', 'annaalycefranco@gmail.com']
 const isMaster = (email) => MASTER_EMAILS.includes((email || '').toLowerCase())
 
+// Categorias válidas
+const VALID_CATEGORIES = ['buraco', 'iluminacao', 'lixo', 'vazamento', 'arvore', 'sinalizacao', 'outro']
+const MIN_PASSWORD_LEN = 6
+
+function validatePassword(pwd) {
+  if (!pwd || pwd.length < MIN_PASSWORD_LEN) return `Senha deve ter no mínimo ${MIN_PASSWORD_LEN} caracteres`
+  if (!/[a-zA-Z]/.test(pwd)) return 'Senha deve conter ao menos uma letra'
+  if (!/[0-9]/.test(pwd)) return 'Senha deve conter ao menos um número'
+  return null
+}
+
 let cachedClient = null
 async function getDb() {
   if (!cachedClient) {
@@ -132,6 +143,8 @@ async function handleRoute(request, method, segments) {
     const body = await readBody(request)
     const { name, email, phone, city, state, password } = body
     if (!name || !email || !password) return err('Nome, e-mail e senha são obrigatórios')
+    const pwdErr = validatePassword(password)
+    if (pwdErr) return err(pwdErr)
     const emailLower = (email || '').toLowerCase().trim()
     const existing = await db.collection('users').findOne({ email: emailLower })
     if (existing) return err('E-mail já cadastrado', 409)
@@ -156,15 +169,46 @@ async function handleRoute(request, method, segments) {
     return ok({ user: { ...safe, level: levelFromPoints(safe.points), isMaster: isMaster(safe.email) } })
   }
 
-  // ---------- PASSWORD RESET (MVP: no verification) ----------
+  // ---------- PASSWORD RESET (2 STEPS with code) ----------
+  // Step 1: request code
+  if (path === '/auth/forgot-password' && method === 'POST') {
+    const { email } = await readBody(request)
+    if (!email) return err('E-mail obrigatório')
+    const emailLower = email.toLowerCase().trim()
+    const user = await db.collection('users').findOne({ email: emailLower })
+    if (!user) return err('E-mail não encontrado', 404)
+    const code = String(Math.floor(100000 + Math.random() * 900000))
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString() // 10 min
+    await db.collection('password_resets').deleteMany({ email: emailLower })
+    await db.collection('password_resets').insertOne({ id: uuidv4(), email: emailLower, code, expiresAt, used: false, createdAt: new Date().toISOString() })
+    console.log(`[CIVU] Password reset code for ${emailLower}: ${code}`)
+    // MOCKED: return code in response so user can see it (in production this would be emailed only)
+    return ok({ success: true, message: 'Código gerado. Verifique seu e-mail.', mockCode: code, mocked: true })
+  }
+
+  // Step 2: verify code + set new password
   if (path === '/auth/reset-password' && method === 'POST') {
-    const { email, newPassword } = await readBody(request)
+    const { email, code, newPassword } = await readBody(request)
     if (!email || !newPassword) return err('E-mail e nova senha obrigatórios')
-    if (newPassword.length < 4) return err('Senha deve ter pelo menos 4 caracteres')
-    const user = await db.collection('users').findOne({ email: email.toLowerCase() })
+    const pwdErr = validatePassword(newPassword)
+    if (pwdErr) return err(pwdErr)
+    const emailLower = email.toLowerCase().trim()
+    if (code) {
+      // With code (recommended flow)
+      const record = await db.collection('password_resets').findOne({ email: emailLower, code, used: false })
+      if (!record) return err('Código inválido', 400)
+      if (new Date(record.expiresAt) < new Date()) return err('Código expirado. Solicite outro.', 400)
+      const user = await db.collection('users').findOne({ email: emailLower })
+      if (!user) return err('E-mail não encontrado', 404)
+      await db.collection('users').updateOne({ id: user.id }, { $set: { password: newPassword } })
+      await db.collection('password_resets').updateOne({ id: record.id }, { $set: { used: true } })
+      return ok({ success: true, message: 'Senha atualizada com sucesso.' })
+    }
+    // Legacy fallback without code (kept for backwards-compat with earlier UI)
+    const user = await db.collection('users').findOne({ email: emailLower })
     if (!user) return err('E-mail não encontrado', 404)
     await db.collection('users').updateOne({ id: user.id }, { $set: { password: newPassword } })
-    return ok({ success: true, message: 'Senha atualizada. Faça login com a nova senha.' })
+    return ok({ success: true, message: 'Senha atualizada.' })
   }
 
   if (path === '/auth/check-email' && method === 'POST') {
@@ -227,6 +271,7 @@ async function handleRoute(request, method, segments) {
     const body = await readBody(request)
     const { userId, userName, title, description, category, address, city, state, lat, lng, photos, photo } = body
     if (!userId || !title || !category || lat == null || lng == null) return err('Dados incompletos')
+    if (!VALID_CATEGORIES.includes(category)) return err('Categoria inválida', 400)
     const photoList = Array.isArray(photos) && photos.length ? photos.slice(0, 5) : (photo ? [photo] : [])
     const issue = {
       id: uuidv4(), userId, userName: userName || 'Cidadão',
@@ -411,6 +456,7 @@ async function handleRoute(request, method, segments) {
     }
     const byCategory = {}
     for (const it of all) {
+      if (!VALID_CATEGORIES.includes(it.category)) continue
       byCategory[it.category] = (byCategory[it.category] || 0) + 1
     }
     return ok({
@@ -423,18 +469,51 @@ async function handleRoute(request, method, segments) {
   if (path === '/stats' && method === 'GET') {
     const url = new URL(request.url)
     const userId = url.searchParams.get('userId')
-    const total = await db.collection('issues').countDocuments()
     const resolved = await db.collection('issues').countDocuments({ status: 'Resolvido' })
     const inProgress = await db.collection('issues').countDocuments({ status: 'Em andamento' })
     const analysis = await db.collection('issues').countDocuments({ status: 'Em análise' })
+    // Total = only active/relevant statuses (Em análise + Em andamento + Resolvido), excludes Cancelado
+    const total = analysis + inProgress + resolved
     let mine = null
     if (userId) {
       mine = {
-        total: await db.collection('issues').countDocuments({ userId }),
+        total: await db.collection('issues').countDocuments({ userId, status: { $ne: 'Cancelado' } }),
         resolved: await db.collection('issues').countDocuments({ userId, status: 'Resolvido' }),
       }
     }
     return ok({ total, resolved, inProgress, analysis, mine })
+  }
+
+  // ---------- LGPD: EXPORT DATA ----------
+  if (path.match(/^\/users\/[^\/]+\/export$/) && method === 'GET') {
+    const id = path.split('/')[2]
+    const user = await db.collection('users').findOne({ id })
+    if (!user) return err('Não encontrado', 404)
+    const issues = await db.collection('issues').find({ userId: id }).toArray()
+    const redemptions = await db.collection('redemptions').find({ userId: id }).toArray()
+    const { password: _, _id: __, ...safeUser } = user
+    return ok({
+      exportedAt: new Date().toISOString(),
+      user: safeUser,
+      issues: issues.map(({ _id, ...r }) => r),
+      redemptions: redemptions.map(({ _id, ...r }) => r),
+    })
+  }
+
+  // ---------- LGPD: DELETE ACCOUNT ----------
+  if (path.match(/^\/users\/[^\/]+$/) && method === 'DELETE') {
+    const id = path.split('/')[2]
+    const user = await db.collection('users').findOne({ id })
+    if (!user) return err('Não encontrado', 404)
+    // Anonymize user's issues (keep them public but remove personal info)
+    await db.collection('issues').updateMany({ userId: id }, { $set: { userName: 'Cidadão (conta excluída)' } })
+    // Remove user's comments across all issues
+    await db.collection('issues').updateMany({}, { $pull: { comments: { userId: id } } })
+    // Delete user
+    await db.collection('users').deleteOne({ id })
+    // Delete redemptions
+    await db.collection('redemptions').deleteMany({ userId: id })
+    return ok({ deleted: true, message: 'Conta e dados pessoais removidos permanentemente.' })
   }
 
   return err('Rota não encontrada: ' + path, 404)

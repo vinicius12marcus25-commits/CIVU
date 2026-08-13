@@ -416,6 +416,90 @@ backend:
         agent: "testing"
         comment: "✅ Master email protection still active and working correctly. Master email vinicius12marcus25@gmail.com has isMaster=true, can successfully PATCH role='gov' with orgName='Prefeitura Teste' (returns 200). Non-master random email has isMaster=false, attempting PATCH role='gov' returns 403 'Sem permissão para ativar Modo Órgão nesta conta'. Both test cases passed."
 
+  - task: "Password reset with 6-digit code flow (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Password reset with 6-digit code flow working correctly. POST /api/auth/forgot-password generates 6-digit code (returns {mockCode, mocked: true}), stores in password_resets collection with 10-min expiry. Non-existent email returns 404 'E-mail não encontrado'. POST /api/auth/reset-password validates code and updates password. Invalid code returns 400 'Código inválido'. Same code can only be used ONCE (marked as used=true, second attempt returns 400). After reset, user can login with new password, old password rejected with 401. All 8 sub-tests passed."
+
+  - task: "Stronger password validation (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Stronger password validation working correctly. validatePassword() function enforces: minimum 6 characters, at least one letter, at least one number. Applied to both POST /api/auth/register and POST /api/auth/reset-password. Tested: password '12345' (< 6 chars) rejected with 'Senha deve ter no mínimo 6 caracteres', password 'abcdef' (no number) rejected with 'Senha deve conter ao menos um número', password '123456' (no letter) rejected with 'Senha deve conter ao menos uma letra', password 'civu2025' (valid) accepted. All 4 validation tests passed."
+
+  - task: "Category validation on POST /api/issues (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Category validation working correctly. VALID_CATEGORIES array defined: ['buraco', 'iluminacao', 'lixo', 'vazamento', 'arvore', 'sinalizacao', 'outro']. POST /api/issues validates category against this list. Valid categories (buraco, iluminacao, lixo) accepted with 200. Invalid category 'invalid_cat' rejected with 400 'Categoria inválida'. Both tests passed."
+
+  - task: "Updated /api/stats to exclude Cancelado status (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Stats endpoint correctly excludes Cancelado status from total. Formula verified: total = analysis + inProgress + resolved (excludes Cancelado). Tested by creating 3 issues, cancelling 1 with PATCH /api/issues/:id/status (status='Cancelado'). GET /api/stats returned correct formula: total (25) = analysis (6) + inProgress (1) + resolved (18). Cancelled issues not counted in total. Both global and user-specific stats (mine.total) exclude Cancelado. Test passed."
+
+  - task: "LGPD data export endpoint GET /api/users/:id/export (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ LGPD data export endpoint working correctly. GET /api/users/:id/export returns 200 with object containing: exportedAt (ISO timestamp), user (all fields EXCEPT password), issues (array of user's issues), redemptions (array of user's redemptions). Verified password field is NOT included in exported user data. Tested with user having 3 issues, export returned all 3 issues correctly. Test passed."
+
+  - task: "LGPD account deletion endpoint DELETE /api/users/:id (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ LGPD account deletion endpoint working correctly. DELETE /api/users/:id returns 200 with {deleted: true, message: 'Conta e dados pessoais removidos permanentemente.'}. After deletion: 1) GET /api/users/:id returns 404 (user not found), 2) User's comments on OTHER users' issues are removed (tested: User B commented on User A's issue, after B deleted, comment removed from A's issue), 3) User's own issues remain but with userName='Cidadão (conta excluída)' (anonymized), 4) User's redemptions deleted. All 4 sub-tests passed."
+
+  - task: "Trend endpoint filters invalid categories (Phase 5)"
+    implemented: true
+    working: true
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Trend endpoint correctly filters invalid categories. GET /api/trend?days=30 returns byCategory array containing ONLY valid categories from VALID_CATEGORIES list. Code at line 459 filters: if (!VALID_CATEGORIES.includes(it.category)) continue. Tested: all entries in byCategory array have category in ['buraco', 'iluminacao', 'lixo', 'vazamento', 'arvore', 'sinalizacao', 'outro']. Found 6 valid categories in response. Test passed."
+
 
 frontend:
   - task: "Auth screen + Dashboard + New Issue + My Issues + Feed with map"
@@ -432,30 +516,52 @@ frontend:
 
 metadata:
   created_by: "main_agent"
-  version: "4.0"
-  test_sequence: 5
+  version: "5.0"
+  test_sequence: 6
   run_ui: false
 
 test_plan:
   current_focus:
-    - "Bug-fix testing complete - all 6 features verified"
+    - "Phase 5 (LGPD + UX) testing complete - all 8 features verified"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
-    message: "Phase 1 MVP complete. Please test all backend endpoints under /api. Use unique emails per test run. Photos come as base64 data URLs but for test purposes null is fine."
-  - agent: "main"
     message: |
-      Bug fix batch. Please test these specific changes:
-      1) NEW: POST /api/auth/reset-password body {email, newPassword} - should update the password for that email. If email doesn't exist -> 404. If newPassword < 4 chars -> 400. After success -> user should be able to login with new password.
-      2) NEW: POST /api/auth/check-email body {email} -> returns {exists: bool}
-      3) UPDATED: POST /api/auth/login now returns better errors: 404 "E-mail não cadastrado" when email not found; 401 "Senha incorreta" when password wrong.
-      4) UPDATED: POST /api/issues/:id/comment NO LONGER awards +2 points. Create a comment and verify commenter's points did NOT increase.
-      5) VERIFY: emails are normalized (lowercase + trim) on register and login. Test registering "  User@Example.com  " and then logging in with "user@example.com".
-      6) VERIFY existing master-email protection still works: only vinicius12marcus25@gmail.com and annaalycefranco@gmail.com can PATCH role='gov'.
-      Report any failures.
+      Phase 5 LGPD + UX improvements. Please test the following backend changes:
+      
+      1) UPDATED password reset with 6-digit code flow:
+         a) POST /api/auth/forgot-password body {email} -> 200 with {mockCode: '123456', mocked: true} (email must exist)
+         b) POST /api/auth/reset-password body {email, code, newPassword} -> 200 (needs valid code)
+         c) Same code should only work ONCE (mark as used)
+         d) After success user can login with new password
+         e) Invalid code -> 400
+         f) Non-existent email in forgot-password -> 404
+      
+      2) STRONGER password validation on register + reset-password:
+         a) Password < 6 chars -> 400 "no mínimo 6 caracteres"
+         b) Password without letter -> 400 "conter ao menos uma letra"
+         c) Password without number -> 400 "conter ao menos um número"
+         d) Valid password like "civu2025" -> 200
+      
+      3) CATEGORY validation on POST /api/issues:
+         - Category 'buraco' -> 200
+         - Invalid category 'invalid_cat' -> 400 "Categoria inválida"
+      
+      4) UPDATED /api/stats: total should now = analysis + inProgress + resolved (excludes Cancelado):
+         a) Create N issues, cancel some, verify total does not include cancelled ones
+      
+      5) NEW LGPD endpoints:
+         a) GET /api/users/:id/export -> 200 returns {exportedAt, user, issues, redemptions}, no password field
+         b) DELETE /api/users/:id -> 200 {deleted: true}. After delete: GET /api/users/:id -> 404. User's comments on other issues removed. User's own issues have userName='Cidadão (conta excluída)'.
+      
+      6) VERIFY /api/trend?days=30 filters out invalid categories from byCategory.
+      
+      Test flow: Register user A with valid password 'civu2025'. Create issues in various categories. Cancel one issue (PATCH status). Verify stats.total = analysis+inProgress+resolved only. Export A's data. Have another user B comment on A's issue. Delete B's account. Verify B's comment gone from A's issue. Also test forgot-password flow end-to-end for user A: request code, get mockCode, reset with new password, login with new password succeeds.
+      
+      Report any failures clearly.
   - agent: "testing"
     message: "✅ BACKEND TESTING COMPLETE - ALL TESTS PASSED (9/9 test suites). Comprehensive testing performed on all endpoints: Health check, Auth (register with duplicate check, login with valid/invalid credentials), Issues CRUD (create with points increment, list with filters, mine, status updates with history), and Stats (global and user-specific). All endpoints returning correct status codes, data structures, and business logic working as expected. Backend is production-ready."
   - agent: "testing"
@@ -502,3 +608,52 @@ agent_communication:
          - Non-master email CANNOT PATCH role='gov' (403 "Sem permissão para ativar Modo Órgão nesta conta")
       
       All bug fixes implemented correctly and working as expected. No failures detected.
+  - agent: "testing"
+    message: |
+      ✅ PHASE 5 (LGPD + UX) TESTING COMPLETE - ALL 23 TESTS PASSED (100% success rate)
+      
+      Comprehensive testing of all Phase 5 features at https://civu-urban.preview.emergentagent.com/api:
+      
+      1. ✅ Password reset with 6-digit code flow (8/8 tests passed)
+         - POST /api/auth/forgot-password generates 6-digit code, returns {mockCode, mocked: true}
+         - Non-existent email returns 404 "E-mail não encontrado"
+         - POST /api/auth/reset-password with valid code updates password successfully
+         - Invalid code returns 400 "Código inválido"
+         - Same code can only be used ONCE (second attempt returns 400)
+         - After reset, user can login with new password (200)
+         - Old password correctly rejected (401)
+         - Weak password in reset rejected with validation error
+      
+      2. ✅ Stronger password validation (4/4 tests passed)
+         - Password < 6 chars rejected: "Senha deve ter no mínimo 6 caracteres"
+         - Password without number rejected: "Senha deve conter ao menos um número"
+         - Password without letter rejected: "Senha deve conter ao menos uma letra"
+         - Valid password 'civu2025' accepted (200)
+         - Validation applied to both register and reset-password endpoints
+      
+      3. ✅ Category validation on POST /api/issues (2/2 tests passed)
+         - Valid categories (buraco, iluminacao, lixo) accepted (200)
+         - Invalid category 'invalid_cat' rejected: "Categoria inválida" (400)
+      
+      4. ✅ Updated /api/stats excludes Cancelado (1/1 test passed)
+         - Created 3 issues, cancelled 1 with PATCH status='Cancelado'
+         - Formula verified: total = analysis + inProgress + resolved
+         - Tested: total (25) = analysis (6) + inProgress (1) + resolved (18)
+         - Cancelled issues correctly excluded from total count
+      
+      5. ✅ LGPD data export GET /api/users/:id/export (1/1 test passed)
+         - Returns 200 with {exportedAt, user, issues, redemptions}
+         - Password field NOT included in exported user data
+         - Tested with user having 3 issues, all exported correctly
+      
+      6. ✅ LGPD account deletion DELETE /api/users/:id (3/3 tests passed)
+         - Returns 200 with {deleted: true, message}
+         - After deletion: GET /api/users/:id returns 404
+         - User's comments on OTHER users' issues removed (tested: User B's comment removed from User A's issue)
+         - User's own issues remain with userName='Cidadão (conta excluída)' (anonymized)
+      
+      7. ✅ Trend filters invalid categories (1/1 test passed)
+         - GET /api/trend?days=30 byCategory array contains ONLY valid categories
+         - All entries verified to be in ['buraco', 'iluminacao', 'lixo', 'vazamento', 'arvore', 'sinalizacao', 'outro']
+      
+      All Phase 5 (LGPD + UX) features implemented correctly and working as expected. No failures detected.

@@ -90,20 +90,41 @@ const fmtDateTime = (s) => new Date(s).toLocaleString('pt-BR', { day: '2-digit',
 
 // ================= AUTH =================
 function AuthScreen({ onAuth }) {
-  const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot'
+  const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot-request' | 'forgot-verify'
   const [loading, setLoading] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
   const [showNewPwd, setShowNewPwd] = useState(false)
-  const [form, setForm] = useState({ email: '', password: '', name: '', phone: '', city: '', state: '', newPassword: '' })
+  const [form, setForm] = useState({ email: '', password: '', name: '', phone: '', city: '', state: '', code: '', newPassword: '' })
+  const [mockCode, setMockCode] = useState(null)
+
+  const pwdStrength = (p) => {
+    if (!p) return { score: 0, label: '', color: 'bg-muted' }
+    let s = 0
+    if (p.length >= 6) s++
+    if (p.length >= 8) s++
+    if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++
+    if (/[0-9]/.test(p)) s++
+    if (/[^a-zA-Z0-9]/.test(p)) s++
+    const labels = ['Muito fraca', 'Fraca', 'Média', 'Forte', 'Muito forte', 'Excelente']
+    const colors = ['bg-red-500', 'bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-emerald-500', 'bg-emerald-600']
+    return { score: s, label: labels[s], color: colors[s] }
+  }
+  const strength = pwdStrength(mode === 'forgot-verify' ? form.newPassword : form.password)
 
   const submit = async (e) => {
     e.preventDefault(); setLoading(true)
     try {
-      if (mode === 'forgot') {
-        await api('/auth/reset-password', { method: 'POST', body: { email: form.email, newPassword: form.newPassword } })
-        toast.success('Senha redefinida! Faça login com a nova senha.')
+      if (mode === 'forgot-request') {
+        const res = await api('/auth/forgot-password', { method: 'POST', body: { email: form.email } })
+        setMockCode(res.mockCode || null)
+        toast.success('Código enviado! Verifique seu e-mail.')
+        setMode('forgot-verify')
+      } else if (mode === 'forgot-verify') {
+        await api('/auth/reset-password', { method: 'POST', body: { email: form.email, code: form.code, newPassword: form.newPassword } })
+        toast.success('Senha atualizada! Entre com a nova senha.')
         setMode('login')
-        setForm(f => ({ ...f, password: '', newPassword: '' }))
+        setForm(f => ({ ...f, password: '', newPassword: '', code: '' }))
+        setMockCode(null)
       } else {
         const endpoint = mode === 'login' ? '/auth/login' : '/auth/register'
         const { user } = await api(endpoint, { method: 'POST', body: form })
@@ -118,16 +139,17 @@ function AuthScreen({ onAuth }) {
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
       <div className="civu-gradient md:w-1/2 p-8 md:p-12 flex flex-col justify-between text-white relative overflow-hidden">
-        <div className="relative z-10 flex items-center gap-3">
-          <img src="/civu-logo.jpg" alt="CIVU" className="h-14 w-14 rounded-xl bg-white object-cover shadow-lg" />
-          <div className="text-2xl font-bold">CIVU</div>
+        <div className="relative z-10">
+          <img src="/civu-logo.jpg" alt="CIVU" className="h-16 w-16 rounded-2xl bg-white object-cover shadow-lg" />
         </div>
-        <div className="relative z-10 space-y-6 my-auto py-12">
-          <h1 className="text-4xl md:text-5xl font-bold leading-tight">Cidadania Inteligente<br/>para a<br/><span className="text-emerald-200">Vida Urbana.</span></h1>
-          <p className="text-lg text-white/90 max-w-md">Registre ocorrências, comente, curta, acumule pontos e troque por descontos em supermercados, viagens e mais.</p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            {['Buracos', 'Iluminação', 'Lixo', 'Sinalização', 'Árvores'].map(t => <span key={t} className="px-3 py-1 rounded-full bg-white/20 backdrop-blur text-sm">{t}</span>)}
-          </div>
+        <div className="relative z-10 space-y-4 my-auto py-12 max-w-md">
+          <div className="text-5xl md:text-6xl font-black tracking-tight">CIVU</div>
+          <p className="text-lg text-white/95 leading-relaxed">
+            Uma plataforma colaborativa de cidadania digital: cidadãos e órgãos públicos trabalhando juntos para transformar a cidade — mapeando problemas, acompanhando soluções em tempo real e reconhecendo quem contribui.
+          </p>
+          <p className="text-base text-white/90 leading-relaxed">
+            Registre ocorrências, acompanhe melhorias, participe da sua comunidade e acumule pontos.
+          </p>
         </div>
         <div className="relative z-10 text-sm text-white/70">© CIVU · Cidadania Inteligente para a Vida Urbana</div>
         <div className="absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
@@ -139,12 +161,14 @@ function AuthScreen({ onAuth }) {
             <CardTitle className="text-2xl">
               {mode === 'login' && 'Entrar'}
               {mode === 'register' && 'Criar conta'}
-              {mode === 'forgot' && 'Recuperar senha'}
+              {mode === 'forgot-request' && 'Recuperar senha'}
+              {mode === 'forgot-verify' && 'Confirmar código'}
             </CardTitle>
             <CardDescription>
               {mode === 'login' && 'Acesse sua conta para continuar'}
               {mode === 'register' && 'Junte-se à sua comunidade'}
-              {mode === 'forgot' && 'Informe seu e-mail e crie uma nova senha'}
+              {mode === 'forgot-request' && 'Vamos enviar um código de verificação para seu e-mail'}
+              {mode === 'forgot-verify' && 'Insira o código de 6 dígitos e crie uma nova senha'}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -159,32 +183,69 @@ function AuthScreen({ onAuth }) {
                   <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} placeholder="Floriano" /></div>
                 </>
               )}
-              <div><Label>E-mail</Label><Input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
-              {mode !== 'forgot' && (
+              {mode !== 'forgot-verify' && (
+                <div><Label>E-mail</Label><Input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
+              )}
+              {(mode === 'login' || mode === 'register') && (
                 <div>
-                  <Label>Senha</Label>
+                  <Label>Senha {mode === 'register' && <span className="text-xs text-muted-foreground font-normal">(mín. 6 caracteres, com letra e número)</span>}</Label>
                   <div className="relative">
-                    <Input type={showPwd ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={4} className="pr-10" />
+                    <Input type={showPwd ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} minLength={mode === 'register' ? 6 : 4} className="pr-10" />
                     <button type="button" onClick={() => setShowPwd(!showPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1" aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'}>
                       {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  {mode === 'register' && form.password && (
+                    <div className="mt-1.5">
+                      <div className="flex gap-1 h-1">
+                        {[1, 2, 3, 4, 5].map(i => (
+                          <div key={i} className={`flex-1 rounded-full transition ${i <= strength.score ? strength.color : 'bg-muted'}`} />
+                        ))}
+                      </div>
+                      <div className="text-xs mt-1 text-muted-foreground">Força: <span className="font-semibold">{strength.label}</span></div>
+                    </div>
+                  )}
                 </div>
               )}
-              {mode === 'forgot' && (
-                <div>
-                  <Label>Nova senha</Label>
-                  <div className="relative">
-                    <Input type={showNewPwd ? 'text' : 'password'} required value={form.newPassword} onChange={e => setForm({ ...form, newPassword: e.target.value })} minLength={4} className="pr-10" placeholder="Mínimo 4 caracteres" />
-                    <button type="button" onClick={() => setShowNewPwd(!showNewPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1">
-                      {showNewPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+              {mode === 'forgot-verify' && (
+                <>
+                  <div className="p-3 bg-primary/10 border border-primary/20 rounded-lg text-sm">
+                    <div className="flex items-center gap-2 mb-1"><Bell className="h-4 w-4 text-primary" /> <b>Código enviado para:</b></div>
+                    <div className="text-primary font-mono">{form.email}</div>
+                    {mockCode && (
+                      <div className="mt-3 p-2 bg-amber-100 border border-amber-300 rounded text-amber-900 text-xs">
+                        ⚠️ <b>MODO DEMO:</b> Envio de e-mail simulado. Seu código: <code className="font-bold text-base">{mockCode}</code>
+                      </div>
+                    )}
                   </div>
-                </div>
+                  <div>
+                    <Label>Código de 6 dígitos</Label>
+                    <Input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="000000" maxLength={6} className="text-center text-2xl tracking-widest font-mono" />
+                  </div>
+                  <div>
+                    <Label>Nova senha <span className="text-xs text-muted-foreground font-normal">(mín. 6 caracteres, com letra e número)</span></Label>
+                    <div className="relative">
+                      <Input type={showNewPwd ? 'text' : 'password'} required value={form.newPassword} onChange={e => setForm({ ...form, newPassword: e.target.value })} minLength={6} className="pr-10" />
+                      <button type="button" onClick={() => setShowNewPwd(!showNewPwd)} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1">
+                        {showNewPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    {form.newPassword && (
+                      <div className="mt-1.5">
+                        <div className="flex gap-1 h-1">
+                          {[1, 2, 3, 4, 5].map(i => (
+                            <div key={i} className={`flex-1 rounded-full transition ${i <= strength.score ? strength.color : 'bg-muted'}`} />
+                          ))}
+                        </div>
+                        <div className="text-xs mt-1 text-muted-foreground">Força: <span className="font-semibold">{strength.label}</span></div>
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
               {mode === 'login' && (
                 <div className="text-right">
-                  <button type="button" onClick={() => setMode('forgot')} className="text-xs text-primary hover:underline">
+                  <button type="button" onClick={() => setMode('forgot-request')} className="text-xs text-primary hover:underline">
                     Esqueceu a senha?
                   </button>
                 </div>
@@ -193,11 +254,12 @@ function AuthScreen({ onAuth }) {
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {mode === 'login' && 'Entrar'}
                 {mode === 'register' && 'Cadastrar'}
-                {mode === 'forgot' && 'Redefinir senha'}
+                {mode === 'forgot-request' && 'Enviar código'}
+                {mode === 'forgot-verify' && 'Redefinir senha'}
               </Button>
-              {mode === 'forgot' ? (
+              {(mode === 'forgot-request' || mode === 'forgot-verify') ? (
                 <div className="text-center text-sm">
-                  <button type="button" className="text-primary font-semibold hover:underline" onClick={() => setMode('login')}>
+                  <button type="button" className="text-primary font-semibold hover:underline" onClick={() => { setMode('login'); setMockCode(null); }}>
                     ← Voltar para o login
                   </button>
                 </div>
@@ -911,6 +973,9 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
   const { canInstall, installed, install } = useInstallPWA()
   const [orgName, setOrgName] = useState(user.orgName || '')
   const [savingOrg, setSavingOrg] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(null) // 'terms' | 'privacy' | 'help' | 'account'
+  const [downloading, setDownloading] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [prefs, setPrefs] = useState(() => {
     if (typeof window === 'undefined') return {}
     try { return JSON.parse(localStorage.getItem('civu_prefs') || '{}') } catch { return {} }
@@ -944,10 +1009,49 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
     finally { setSavingOrg(false) }
   }
 
+  const downloadData = async () => {
+    setDownloading(true)
+    try {
+      const data = await api(`/users/${user.id}/export`)
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `civu-meus-dados-${user.id.slice(0, 8)}-${new Date().toISOString().slice(0, 10)}.json`
+      a.click(); URL.revokeObjectURL(url)
+      toast.success('Seus dados foram baixados 📥')
+    } catch (e) { toast.error(e.message) }
+    finally { setDownloading(false) }
+  }
+
+  const deleteAccount = async () => {
+    setDeleting(true)
+    try {
+      await api(`/users/${user.id}`, { method: 'DELETE' })
+      toast.success('Conta excluída permanentemente')
+      onLogout()
+    } catch (e) { toast.error(e.message); setDeleting(false) }
+  }
+
   const isGov = user.role === 'gov'
+  const isIOS = typeof window !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent)
 
   return (
     <div className="max-w-3xl space-y-6">
+      {/* MINHA CONTA */}
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><User className="h-5 w-5 text-primary" /> Minha conta</CardTitle><CardDescription>Informações e edição do seu perfil</CardDescription></CardHeader>
+        <CardContent className="space-y-2">
+          <div className="grid sm:grid-cols-2 gap-3 text-sm">
+            <div><div className="text-xs text-muted-foreground">Nome</div><div className="font-medium">{user.name}</div></div>
+            <div><div className="text-xs text-muted-foreground">E-mail</div><div className="font-medium">{user.email}</div></div>
+            <div><div className="text-xs text-muted-foreground">Cidade</div><div className="font-medium">{user.city || '—'} {user.state && `/ ${user.state}`}</div></div>
+            <div><div className="text-xs text-muted-foreground">Pontuação</div><div className="font-medium">{user.points || 0} pts</div></div>
+          </div>
+          <p className="text-xs text-muted-foreground pt-2">Vá para a aba <b>Perfil</b> para editar seus dados e senha.</p>
+        </CardContent>
+      </Card>
+
+      {/* APARÊNCIA */}
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Sun className="h-5 w-5 text-primary" /> Aparência</CardTitle><CardDescription>Personalize o visual do CIVU</CardDescription></CardHeader>
         <CardContent>
@@ -964,20 +1068,32 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
         </CardContent>
       </Card>
 
+      {/* INSTALAR APP */}
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Download className="h-5 w-5 text-primary" /> Instalar app</CardTitle><CardDescription>Use o CIVU como aplicativo no seu dispositivo</CardDescription></CardHeader>
-        <CardContent>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Download className="h-5 w-5 text-primary" /> Instalar aplicativo</CardTitle><CardDescription>Use o CIVU offline e receba notificações no dispositivo</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
           {installed ? (
             <div className="flex items-center gap-2 text-emerald-600"><CheckCircle2 className="h-5 w-5" /> App instalado no dispositivo</div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-sm text-muted-foreground">Instale para receber notificações e usar offline. No iPhone: Safari → Compartilhar → "Adicionar à Tela de Início".</div>
-              <Button onClick={install}><Download className="h-4 w-4 mr-1" /> Instalar</Button>
-            </div>
+            <>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="p-3 border rounded-lg">
+                  <div className="flex items-center gap-2 mb-2"><span className="text-lg">🤖</span> <b className="text-sm">Android</b></div>
+                  <p className="text-xs text-muted-foreground mb-2">Chrome/Edge/Samsung Browser: toque no botão abaixo ou no menu ⋮ → "Instalar app / Adicionar à tela inicial".</p>
+                  <Button size="sm" onClick={install} className="w-full"><Download className="h-3 w-3 mr-1" /> Instalar</Button>
+                </div>
+                <div className="p-3 border rounded-lg">
+                  <div className="flex items-center gap-2 mb-2"><span className="text-lg">🍎</span> <b className="text-sm">iPhone/iPad</b></div>
+                  <p className="text-xs text-muted-foreground">Safari: toque em <b>Compartilhar</b> <span className="inline-block px-1.5 py-0.5 bg-muted rounded">⎋</span> → <b>"Adicionar à Tela de Início"</b>.</p>
+                  {isIOS && <div className="mt-2 text-[11px] text-primary">✓ Você está no iOS — siga as instruções acima.</div>}
+                </div>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
 
+      {/* MODO ÓRGÃO */}
       {user.isMaster && (
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Building2 className="h-5 w-5 text-primary" /> Modo Órgão Público</CardTitle><CardDescription>Ative para gerenciar ocorrências como representante de um órgão público</CardDescription></CardHeader>
@@ -999,6 +1115,7 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
       </Card>
       )}
 
+      {/* NOTIFICAÇÕES */}
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Bell className="h-5 w-5 text-primary" /> Notificações</CardTitle><CardDescription>Escolha o que quer receber</CardDescription></CardHeader>
         <CardContent className="space-y-4">
@@ -1008,14 +1125,53 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
         </CardContent>
       </Card>
 
+      {/* SEGURANÇA */}
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /> Privacidade</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <SettingRow label="Perfil público" desc="Permitir que outros cidadãos vejam seu nome nas ocorrências" checked={prefs.publicProfile !== false} onChange={v => set('publicProfile', v)} />
-          <SettingRow label="Mostrar localização exata" desc="Exibir coordenadas precisas ou apenas região" checked={prefs.showLocation !== false} onChange={v => set('showLocation', v)} />
+        <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /> Segurança</CardTitle><CardDescription>Proteja sua conta</CardDescription></CardHeader>
+        <CardContent className="space-y-2">
+          <div className="text-sm space-y-1">
+            <div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-500" /> E-mail confirmado: <b>{user.email}</b></div>
+            <div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-500" /> Senha com no mínimo 6 caracteres, letra + número</div>
+            <div className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-500" /> Recuperação de senha por código de 6 dígitos</div>
+          </div>
+          <p className="text-xs text-muted-foreground pt-2">Para trocar sua senha, use "Esqueceu a senha?" na tela de login ou vá em <b>Perfil</b>.</p>
         </CardContent>
       </Card>
 
+      {/* PRIVACIDADE E DADOS (LGPD) */}
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /> Privacidade e dados <Badge variant="outline" className="text-[10px]">LGPD</Badge></CardTitle><CardDescription>Conforme Lei Geral de Proteção de Dados (Lei nº 13.709/2018)</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <SettingRow label="Perfil público" desc="Permitir que outros cidadãos vejam seu nome nas ocorrências" checked={prefs.publicProfile !== false} onChange={v => set('publicProfile', v)} />
+          <SettingRow label="Mostrar localização exata" desc="Exibir coordenadas precisas ou apenas região" checked={prefs.showLocation !== false} onChange={v => set('showLocation', v)} />
+          <SettingRow label="Análise de uso anônima" desc="Ajudar a melhorar o CIVU com métricas anônimas" checked={prefs.analytics !== false} onChange={v => set('analytics', v)} />
+          <div className="pt-2 space-y-2">
+            <Button variant="outline" onClick={downloadData} disabled={downloading} className="w-full justify-start">
+              {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              Baixar meus dados (JSON)
+            </Button>
+            <p className="text-xs text-muted-foreground">Exporta em JSON: perfil, ocorrências, comentários e resgates.</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* TERMOS DE USO */}
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><ListChecks className="h-5 w-5 text-primary" /> Termos de uso</CardTitle></CardHeader>
+        <CardContent>
+          <Button variant="outline" className="w-full justify-start" onClick={() => setDialogOpen('terms')}>Ler os Termos de Uso</Button>
+        </CardContent>
+      </Card>
+
+      {/* CENTRAL DE AJUDA */}
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><HelpCircle className="h-5 w-5 text-primary" /> Central de ajuda</CardTitle><CardDescription>Perguntas frequentes e suporte</CardDescription></CardHeader>
+        <CardContent>
+          <Button variant="outline" className="w-full justify-start" onClick={() => setDialogOpen('help')}>Abrir Central de Ajuda</Button>
+        </CardContent>
+      </Card>
+
+      {/* IDIOMA */}
       <Card>
         <CardHeader><CardTitle>Idioma</CardTitle></CardHeader>
         <CardContent>
@@ -1031,21 +1187,83 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
         </CardContent>
       </Card>
 
+      {/* SOBRE */}
       <Card>
         <CardHeader><CardTitle>Sobre</CardTitle></CardHeader>
         <CardContent className="text-sm text-muted-foreground space-y-1">
           <p><b>CIVU</b> · Cidadania Inteligente para a Vida Urbana</p>
-          <p>Conta: <span className="font-mono">{user.email}</span></p>
-          <p>Versão 2.2.0</p>
+          <p>Versão 3.0.0</p>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle className="text-destructive">Zona de perigo</CardTitle></CardHeader>
-        <CardContent>
-          <Button variant="destructive" onClick={onLogout}><LogOut className="h-4 w-4 mr-2" /> Sair da conta</Button>
+      {/* ZONA DE PERIGO */}
+      <Card className="border-destructive/40">
+        <CardHeader><CardTitle className="text-destructive">Zona de perigo</CardTitle><CardDescription>Ações irreversíveis</CardDescription></CardHeader>
+        <CardContent className="space-y-2">
+          <Button variant="outline" onClick={onLogout} className="w-full justify-start"><LogOut className="h-4 w-4 mr-2" /> Sair da conta</Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" className="w-full justify-start"><Trash className="h-4 w-4 mr-2" /> Excluir minha conta permanentemente</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Excluir sua conta?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Esta ação é <b>irreversível</b>. Ao continuar:
+                  <ul className="list-disc ml-5 mt-2 space-y-1 text-sm">
+                    <li>Seu perfil, e-mail e senha serão apagados</li>
+                    <li>Suas ocorrências permanecem públicas mas ficam anônimas ("Cidadão")</li>
+                    <li>Seus comentários serão removidos</li>
+                    <li>Seus pontos e recompensas serão perdidos</li>
+                  </ul>
+                  <p className="mt-2 text-xs">Conforme a LGPD, você tem o direito de solicitar a exclusão dos seus dados a qualquer momento.</p>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction onClick={deleteAccount} disabled={deleting} className="bg-destructive hover:bg-destructive/90">
+                  {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Sim, excluir tudo
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </CardContent>
       </Card>
+
+      {/* TERMS DIALOG */}
+      <Dialog open={dialogOpen === 'terms'} onOpenChange={o => !o && setDialogOpen(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Termos de Uso — CIVU</DialogTitle><DialogDescription>Última atualização: {new Date().toLocaleDateString('pt-BR')}</DialogDescription></DialogHeader>
+          <div className="text-sm space-y-3 leading-relaxed">
+            <p><b>1. Aceitação.</b> Ao usar o CIVU, você concorda com estes Termos e com nossa Política de Privacidade.</p>
+            <p><b>2. Finalidade.</b> O CIVU é uma plataforma colaborativa para registro, acompanhamento e resolução de ocorrências urbanas.</p>
+            <p><b>3. Cadastro.</b> Você deve fornecer informações verdadeiras. É proibido criar contas falsas ou se passar por terceiros.</p>
+            <p><b>4. Conduta.</b> É proibido publicar conteúdo ilegal, ofensivo, discriminatório, difamatório ou que viole direitos autorais.</p>
+            <p><b>5. Fotos.</b> Ao enviar imagens, você declara ter direitos sobre elas e concede ao CIVU licença de uso para exibi-las na plataforma.</p>
+            <p><b>6. Pontos e Recompensas.</b> Os pontos não têm valor monetário e não podem ser convertidos em dinheiro. Recompensas dependem de parceiros e podem ser alteradas.</p>
+            <p><b>7. Órgãos Públicos.</b> O status de "Modo Órgão" é atribuído mediante verificação. Uso indevido resulta em revogação.</p>
+            <p><b>8. Responsabilidades.</b> O CIVU não se responsabiliza por prazos de execução dos órgãos públicos parceiros.</p>
+            <p><b>9. LGPD.</b> Seus dados pessoais são tratados conforme a Lei nº 13.709/2018 (Lei Geral de Proteção de Dados).</p>
+            <p><b>10. Alterações.</b> Estes Termos podem ser atualizados. Continuar usando o CIVU após alterações implica aceite.</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* HELP DIALOG */}
+      <Dialog open={dialogOpen === 'help'} onOpenChange={o => !o && setDialogOpen(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Central de Ajuda</DialogTitle><DialogDescription>Perguntas mais frequentes</DialogDescription></DialogHeader>
+          <div className="text-sm space-y-3">
+            <div><b>Como registro uma ocorrência?</b><p className="text-muted-foreground">Vá em "Nova Ocorrência", escolha a categoria, adicione fotos, defina o local no mapa ou use o GPS, e envie.</p></div>
+            <div><b>Como ganho pontos?</b><p className="text-muted-foreground">Você ganha <b>+25 pontos</b> a cada ocorrência sua marcada como Resolvida pelo órgão público responsável.</p></div>
+            <div><b>Como resgato prêmios?</b><p className="text-muted-foreground">Em "Resgatar Pontos", escolha uma oferta compatível com seus pontos. Após resgatar, você recebe um código único para usar no parceiro.</p></div>
+            <div><b>Recebi meu código, e agora?</b><p className="text-muted-foreground">Apresente o código no parceiro (loja/site) para obter o desconto. Códigos ficam salvos em "Meus Cupons".</p></div>
+            <div><b>Não estou recebendo notificações</b><p className="text-muted-foreground">Verifique as configurações do seu navegador e ative as notificações do CIVU. No app instalado, verifique também as configurações do dispositivo.</p></div>
+            <div><b>Suporte</b><p className="text-muted-foreground">Envie e-mail para <b>contato@civu.app</b> (fictício em modo demo).</p></div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
