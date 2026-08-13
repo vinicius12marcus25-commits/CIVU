@@ -19,7 +19,8 @@ import {
   AlertTriangle, Lightbulb, Trash2, Droplets, Trees, Signpost, HelpCircle,
   TrendingUp, CheckCircle2, Clock, Loader2, Search, Menu, Trophy, Shield,
   Heart, MessageCircle, Send, Bell, User, Sparkles, Award, X, ImagePlus, Building2,
-  Eye, EyeOff, Settings, Gift, Ticket, Copy, Check, Sun, Moon, Trash, Download, BarChart3
+  Eye, EyeOff, Settings, Gift, Ticket, Copy, Check, Sun, Moon, Trash, Download, BarChart3,
+  ThumbsUp, Edit, FileText, Filter
 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { useTheme } from 'next-themes'
@@ -281,11 +282,13 @@ function AuthScreen({ onAuth }) {
 
 // ================= NEW ISSUE (multi-photo) =================
 function NewIssueForm({ user, onCreated }) {
-  const [form, setForm] = useState({ title: '', description: '', category: 'buraco', address: '', city: user.city || 'Floriano', state: user.state || 'PI' })
+  const [form, setForm] = useState({ title: '', description: '', category: 'buraco', address: '', neighborhood: '', city: user.city || 'Floriano', state: user.state || 'PI' })
   const [pos, setPos] = useState(DEFAULT_CENTER)
   const [photos, setPhotos] = useState([])
   const [loading, setLoading] = useState(false)
   const [gpsLoading, setGpsLoading] = useState(false)
+  const [dupCheck, setDupCheck] = useState(null) // { matches: [...] }
+  const [confirming, setConfirming] = useState(null)
 
   const useGPS = () => {
     if (!navigator.geolocation) return toast.error('GPS não disponível')
@@ -307,19 +310,13 @@ function NewIssueForm({ user, onCreated }) {
     )
   }
 
-  // Auto-fill address when user picks on map
   useEffect(() => {
     let cancelled = false
     const t = setTimeout(async () => {
       if (pos && (pos[0] !== DEFAULT_CENTER[0] || pos[1] !== DEFAULT_CENTER[1])) {
         const geo = await reverseGeocode(pos[0], pos[1])
         if (!cancelled && geo) {
-          setForm(f => ({
-            ...f,
-            address: geo.address || f.address,
-            city: geo.city || f.city,
-            state: geo.state || f.state,
-          }))
+          setForm(f => ({ ...f, address: geo.address || f.address, city: geo.city || f.city, state: geo.state || f.state }))
         }
       }
     }, 800)
@@ -336,16 +333,43 @@ function NewIssueForm({ user, onCreated }) {
   }
   const removePhoto = (i) => setPhotos(photos.filter((_, idx) => idx !== i))
 
-  const submit = async (e) => {
-    e.preventDefault(); setLoading(true)
+  const doCreate = async () => {
+    setLoading(true)
     try {
       await api('/issues', { method: 'POST', body: { ...form, userId: user.id, userName: user.name, lat: pos[0], lng: pos[1], photos } })
-      toast.success('Ocorrência registrada! +10 pontos 🎉')
-      setForm({ title: '', description: '', category: 'buraco', address: '', city: user.city || '', state: user.state || '' })
-      setPhotos([])
+      toast.success('Ocorrência registrada! ✅')
+      setForm({ title: '', description: '', category: 'buraco', address: '', neighborhood: '', city: user.city || 'Floriano', state: user.state || 'PI' })
+      setPhotos([]); setDupCheck(null)
       onCreated()
     } catch (e) { toast.error(e.message) }
     finally { setLoading(false) }
+  }
+
+  const confirmExisting = async (issueId) => {
+    setConfirming(issueId)
+    try {
+      const r = await api(`/issues/${issueId}/like`, { method: 'POST', body: { userId: user.id } })
+      toast.success(`Você confirmou este problema! Total: ${r.likes} confirmação(ões) 👍`)
+      setDupCheck(null); onCreated()
+    } catch (e) { toast.error(e.message) }
+    finally { setConfirming(null) }
+  }
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    try {
+      // Detecta duplicatas próximas (mesma categoria, 100m de raio)
+      const { matches } = await api('/issues/nearby', { method: 'POST', body: { lat: pos[0], lng: pos[1], category: form.category, radius: 100 } })
+      // Ignora ocorrências do próprio usuário
+      const others = matches.filter(m => m.userId !== user.id)
+      if (others.length > 0) {
+        setDupCheck({ matches: others })
+        setLoading(false)
+        return
+      }
+      await doCreate()
+    } catch (e) { toast.error(e.message); setLoading(false) }
   }
 
   return (
@@ -368,7 +392,8 @@ function NewIssueForm({ user, onCreated }) {
             </div>
             <div><Label>Título</Label><Input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Ex: Buraco na Av. Paulista" /></div>
             <div><Label>Descrição</Label><Textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} /></div>
-            <div><Label>Endereço</Label><Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Rua, nº, bairro" /></div>
+            <div><Label>Endereço</Label><Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Rua, nº" /></div>
+            <div><Label>Bairro</Label><Input value={form.neighborhood} onChange={e => setForm({ ...form, neighborhood: e.target.value })} placeholder="Ex: Centro, Bairro São José" /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} /></div>
               <div><Label>Estado</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} maxLength={2} /></div>
@@ -408,6 +433,51 @@ function NewIssueForm({ user, onCreated }) {
           </div>
         </form>
       </CardContent>
+
+      <Dialog open={!!dupCheck} onOpenChange={(o) => !o && setDupCheck(null)}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-500" /> Ocorrência parecida detectada</DialogTitle>
+            <DialogDescription>
+              Encontramos {dupCheck?.matches?.length === 1 ? '1 ocorrência similar' : `${dupCheck?.matches?.length} ocorrências similares`} muito próximas do local que você marcou. Você pode <b>confirmar</b> uma delas em vez de criar uma duplicata.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {dupCheck?.matches?.map(m => {
+              const cat = CAT_MAP[m.category] || CAT_MAP.outro
+              const cover = (m.photos && m.photos[0]) || m.photo
+              const confirmed = m.likedBy?.includes(user.id)
+              return (
+                <Card key={m.id} className="border-2 border-amber-200 bg-amber-50/40">
+                  <CardContent className="p-3 space-y-2">
+                    <div className="text-sm text-amber-800 font-semibold">Encontramos uma ocorrência parecida a <span className="text-lg">{m.distance}</span> metros deste local.</div>
+                    <div className="flex gap-3 items-start">
+                      {cover ? <img src={cover} alt="" className="h-20 w-20 rounded object-cover shrink-0" /> :
+                        <div className={`h-20 w-20 rounded flex items-center justify-center shrink-0 ${cat.color}`}><cat.icon className="h-8 w-8 opacity-60" /></div>}
+                      <div className="flex-1 min-w-0">
+                        <div className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${cat.color} mb-1`}>{cat.label}</div>
+                        <div className="font-semibold text-sm leading-tight">"{m.title}"</div>
+                        <div className="text-xs text-muted-foreground truncate">{m.address}{m.neighborhood && ` — ${m.neighborhood}`}</div>
+                        <div className="text-xs text-primary font-semibold mt-1">👍 {m.likes || 0} cidadão(s) já confirmaram este problema.</div>
+                      </div>
+                    </div>
+                    <Button size="sm" className="w-full" disabled={confirming === m.id || confirmed} onClick={() => confirmExisting(m.id)}>
+                      {confirming === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : (confirmed ? '✓ Você já confirmou' : '👍 Confirmar esta ocorrência')}
+                    </Button>
+                  </CardContent>
+                </Card>
+              )
+            })}
+            <div className="border-t pt-3">
+              <p className="text-xs text-muted-foreground mb-2">Não é o mesmo problema?</p>
+              <Button variant="outline" className="w-full" onClick={doCreate} disabled={loading}>
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Registrar uma nova mesmo assim
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }
@@ -482,7 +552,7 @@ function IssueDetail({ issue, user, onClose, onChanged }) {
 
         <div className="flex items-center gap-3 border-t pt-3">
           <Button variant={liked ? 'default' : 'outline'} size="sm" onClick={toggleLike}>
-            <Heart className={`h-4 w-4 mr-1 ${liked ? 'fill-current' : ''}`} /> {current.likes || 0}
+            <ThumbsUp className={`h-4 w-4 mr-1 ${liked ? 'fill-current' : ''}`} /> {liked ? 'Você confirmou' : 'Confirmo este problema'} · {current.likes || 0}
           </Button>
           <div className="text-sm text-muted-foreground flex items-center gap-1"><MessageCircle className="h-4 w-4" /> {(current.comments || []).length}</div>
         </div>
@@ -611,7 +681,20 @@ function ProfileView({ user, onUpdated }) {
   const load = async () => {
     try { const r = await api(`/users/${user.id}`); setData(r) } catch (e) { toast.error(e.message) }
   }
-  useEffect(() => { load() }, [user.points, user.id])
+  useEffect(() => { load() }, [user.points, user.id, user.avatar])
+
+  const onAvatar = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) return toast.error('Foto muito grande (máx. 2MB)')
+    try {
+      const dataUrl = await fileToDataUrl(file)
+      const { user: updated } = await api(`/users/${user.id}`, { method: 'PATCH', body: { avatar: dataUrl } })
+      onUpdated(updated)
+      toast.success('Foto de perfil atualizada!')
+      load()
+    } catch (err) { toast.error(err.message) }
+  }
 
   const save = async (e) => {
     e.preventDefault(); setSaving(true)
@@ -635,8 +718,18 @@ function ProfileView({ user, onUpdated }) {
     <div className="grid md:grid-cols-3 gap-6">
       <Card className="md:col-span-1">
         <CardContent className="pt-6 text-center">
-          <div className="mx-auto h-24 w-24 rounded-full civu-gradient flex items-center justify-center text-white text-4xl font-bold shadow-lg">
-            {u.name?.[0]?.toUpperCase()}
+          <div className="relative mx-auto h-24 w-24 group">
+            {u.avatar ? (
+              <img src={u.avatar} alt={u.name} className="h-24 w-24 rounded-full object-cover shadow-lg border-4 border-primary/20" />
+            ) : (
+              <div className="h-24 w-24 rounded-full civu-gradient flex items-center justify-center text-white text-4xl font-bold shadow-lg">
+                {u.name?.[0]?.toUpperCase()}
+              </div>
+            )}
+            <label className="absolute bottom-0 right-0 h-8 w-8 rounded-full bg-primary text-white flex items-center justify-center cursor-pointer shadow-md hover:bg-primary/90 transition" title="Alterar foto">
+              <Camera className="h-4 w-4" />
+              <input type="file" accept="image/*" className="hidden" onChange={onAvatar} />
+            </label>
           </div>
           <h2 className="text-xl font-bold mt-4">{u.name}</h2>
           <div className="text-sm text-muted-foreground">{u.city}{u.state && `, ${u.state}`}</div>
@@ -757,7 +850,7 @@ function ImprovementsView({ onOpen }) {
 }
 
 // ================= ISSUE CARD =================
-function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatusChange, onDelete }) {
+function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatusChange, onDelete, onEdit }) {
   const cat = CAT_MAP[issue.category] || CAT_MAP.outro
   const Icon = cat.icon
   const photos = (issue.photos && issue.photos.length > 0) ? issue.photos : (issue.photo ? [issue.photo] : [])
@@ -791,13 +884,16 @@ function IssueCard({ issue, user, owner = false, onOpen, onResolveClick, onStatu
         <div className="text-xs text-muted-foreground flex items-center gap-1"><MapPin className="h-3 w-3" /> {issue.address || issue.city}</div>
         <div className="flex items-center justify-between pt-2 border-t">
           <div className="flex items-center gap-3 text-xs">
-            <span className={`flex items-center gap-1 ${liked ? 'text-red-500' : 'text-muted-foreground'}`}><Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} /> {issue.likes || 0}</span>
+            <span className={`flex items-center gap-1 ${liked ? 'text-primary font-semibold' : 'text-muted-foreground'}`} title="Cidadãos que confirmaram este problema"><ThumbsUp className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} /> {issue.likes || 0}</span>
             <span className="flex items-center gap-1 text-muted-foreground"><MessageCircle className="h-3.5 w-3.5" /> {(issue.comments || []).length}</span>
           </div>
           <div className="text-xs text-muted-foreground">{fmtDate(issue.createdAt)}</div>
         </div>
         {owner && (
           <div className="flex gap-2 pt-2" onClick={e => e.stopPropagation()}>
+            {issue.status !== 'Resolvido' && issue.status !== 'Cancelado' && onEdit && (
+              <Button size="sm" variant="outline" className="flex-1" onClick={() => onEdit(issue)}><Edit className="h-4 w-4 mr-1" /> Editar</Button>
+            )}
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button size="sm" variant="outline" className="flex-1 text-destructive hover:bg-destructive/10 border-destructive/40"><Trash className="h-4 w-4 mr-1" /> Excluir</Button>
@@ -878,7 +974,7 @@ function RewardsView({ user, onUpdated, onChange }) {
           <div>
             <div className="text-white/80 text-sm flex items-center gap-1"><Gift className="h-4 w-4" /> Sua carteira CIVU</div>
             <div className="text-4xl md:text-5xl font-bold mt-1">{points} <span className="text-2xl font-normal">pts</span></div>
-            <div className="text-white/90 mt-1 text-sm">Troque por descontos em parceiros</div>
+            <div className="text-white/90 mt-1 text-sm">Ao resgatar, você recebe um código no formato <span className="font-mono bg-white/20 px-1.5 py-0.5 rounded">CIVU-XXXX-XXXX</span> para validar no parceiro.</div>
           </div>
           <div className="text-right">
             <div className="text-white/80 text-sm">Recompensas resgatadas</div>
@@ -973,8 +1069,7 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
   const { canInstall, installed, install } = useInstallPWA()
   const [orgName, setOrgName] = useState(user.orgName || '')
   const [savingOrg, setSavingOrg] = useState(false)
-  const [dialogOpen, setDialogOpen] = useState(null) // 'terms' | 'privacy' | 'help' | 'account'
-  const [downloading, setDownloading] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(null) // 'terms' | 'privacy' | 'help' | 'account'  const [downloading, setDownloading] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [prefs, setPrefs] = useState(() => {
     if (typeof window === 'undefined') return {}
@@ -1157,9 +1252,17 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
 
       {/* TERMOS DE USO */}
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><ListChecks className="h-5 w-5 text-primary" /> Termos de uso</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5 text-primary" /> Termos de uso</CardTitle></CardHeader>
         <CardContent>
           <Button variant="outline" className="w-full justify-start" onClick={() => setDialogOpen('terms')}>Ler os Termos de Uso</Button>
+        </CardContent>
+      </Card>
+
+      {/* POLÍTICA DE PRIVACIDADE */}
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary" /> Política de Privacidade</CardTitle><CardDescription>Como tratamos seus dados pessoais</CardDescription></CardHeader>
+        <CardContent>
+          <Button variant="outline" className="w-full justify-start" onClick={() => setDialogOpen('privacy')}>Ler Política de Privacidade</Button>
         </CardContent>
       </Card>
 
@@ -1250,16 +1353,48 @@ function SettingsView({ user, onLogout, onUserUpdated }) {
         </DialogContent>
       </Dialog>
 
+      {/* PRIVACY POLICY DIALOG */}
+      <Dialog open={dialogOpen === 'privacy'} onOpenChange={o => !o && setDialogOpen(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Política de Privacidade — CIVU</DialogTitle><DialogDescription>Em conformidade com a LGPD (Lei nº 13.709/2018). Última atualização: {new Date().toLocaleDateString('pt-BR')}</DialogDescription></DialogHeader>
+          <div className="text-sm space-y-3 leading-relaxed">
+            <p><b>1. Quem somos.</b> O CIVU é uma plataforma colaborativa de cidadania digital que conecta cidadãos e órgãos públicos para melhorar o espaço urbano.</p>
+            <p><b>2. Dados coletados.</b> Coletamos: nome, e-mail, telefone (opcional), cidade, estado, foto de perfil (opcional), localização das ocorrências, fotos e conteúdo publicado. Não coletamos dados sensíveis (raça, religião, saúde).</p>
+            <p><b>3. Finalidade do tratamento.</b> Os dados são usados para: (a) identificar o autor de cada registro; (b) permitir o acompanhamento pelos órgãos públicos; (c) computar pontuação e recompensas; (d) enviar notificações; (e) melhorar o serviço.</p>
+            <p><b>4. Base legal.</b> Consentimento (art. 7º, I da LGPD) para dados de perfil e legítimo interesse (art. 7º, IX) para dados públicos das ocorrências.</p>
+            <p><b>5. Compartilhamento.</b> Suas ocorrências (título, foto, localização, categoria) são públicas e podem ser vistas por qualquer cidadão e pelos órgãos parceiros. Dados de contato (telefone, e-mail) nunca são publicados.</p>
+            <p><b>6. Retenção.</b> Mantemos seus dados enquanto sua conta estiver ativa. Você pode solicitar exclusão a qualquer momento em Configurações → Zona de perigo.</p>
+            <p><b>7. Seus direitos (art. 18 LGPD).</b> Você tem direito a: confirmar o tratamento, acessar seus dados, corrigi-los, anonimizá-los, portá-los (baixar em JSON), eliminá-los, revogar consentimento e apresentar reclamação à ANPD.</p>
+            <p><b>8. Segurança.</b> Adotamos medidas técnicas e organizacionais: senhas com hash, código de verificação para reset, TLS na comunicação, controle de acesso por papel (cidadão/órgão).</p>
+            <p><b>9. Cookies.</b> Usamos apenas armazenamento local do navegador para manter você logado e salvar preferências (tema, notificações). Não usamos cookies de rastreamento de terceiros.</p>
+            <p><b>10. Menores de idade.</b> O CIVU é destinado a maiores de 18 anos ou menores com autorização dos responsáveis.</p>
+            <p><b>11. Alterações.</b> Podemos atualizar esta política; alterações serão comunicadas na plataforma.</p>
+            <p><b>12. Encarregado (DPO).</b> Contato para dúvidas de privacidade: <b>privacidade@civu.app</b> (fictício em modo demo).</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* HELP DIALOG */}
       <Dialog open={dialogOpen === 'help'} onOpenChange={o => !o && setDialogOpen(null)}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Central de Ajuda</DialogTitle><DialogDescription>Perguntas mais frequentes</DialogDescription></DialogHeader>
           <div className="text-sm space-y-3">
-            <div><b>Como registro uma ocorrência?</b><p className="text-muted-foreground">Vá em "Nova Ocorrência", escolha a categoria, adicione fotos, defina o local no mapa ou use o GPS, e envie.</p></div>
-            <div><b>Como ganho pontos?</b><p className="text-muted-foreground">Você ganha <b>+25 pontos</b> a cada ocorrência sua marcada como Resolvida pelo órgão público responsável.</p></div>
-            <div><b>Como resgato prêmios?</b><p className="text-muted-foreground">Em "Resgatar Pontos", escolha uma oferta compatível com seus pontos. Após resgatar, você recebe um código único para usar no parceiro.</p></div>
-            <div><b>Recebi meu código, e agora?</b><p className="text-muted-foreground">Apresente o código no parceiro (loja/site) para obter o desconto. Códigos ficam salvos em "Meus Cupons".</p></div>
-            <div><b>Não estou recebendo notificações</b><p className="text-muted-foreground">Verifique as configurações do seu navegador e ative as notificações do CIVU. No app instalado, verifique também as configurações do dispositivo.</p></div>
+            <div><b>Como registro uma ocorrência?</b><p className="text-muted-foreground">Vá em "Nova Ocorrência", escolha a categoria, adicione até 5 fotos, informe o bairro, defina o local no mapa (ou use o GPS) e envie.</p></div>
+            <div><b>Como o CIVU evita ocorrências duplicadas?</b><p className="text-muted-foreground">Ao registrar, o sistema verifica em um raio de 100 metros se já existe uma ocorrência ativa na mesma categoria. Se encontrar, você pode <b>👍 Confirmar</b> a existente em vez de duplicar.</p></div>
+            <div className="p-3 bg-primary/10 border border-primary/30 rounded-lg">
+              <b className="text-primary">Como funciona a pontuação?</b>
+              <p className="text-muted-foreground mt-1">Os pontos só são contabilizados <b>após confirmação pelo órgão competente</b>. Ou seja:</p>
+              <ul className="list-disc ml-5 mt-1 text-muted-foreground space-y-0.5">
+                <li>Ao registrar uma ocorrência: <b>0 pontos</b> (aguardando análise).</li>
+                <li>Quando o órgão público marca sua ocorrência como <b>Resolvida</b>: você recebe <b>+25 pontos</b>.</li>
+                <li>Ocorrências não resolvidas ou canceladas não geram pontos.</li>
+                <li>Comentar e confirmar ocorrências alheias não geram pontos — mas ajudam a comunidade.</li>
+              </ul>
+            </div>
+            <div><b>O que significa "Confirmo este problema" 👍?</b><p className="text-muted-foreground">É um voto de apoio: quanto mais cidadãos confirmam, maior a prioridade percebida pelo órgão público para atendimento.</p></div>
+            <div><b>Como resgato prêmios?</b><p className="text-muted-foreground">Em "Resgatar Pontos", escolha uma oferta compatível com seus pontos. Você recebe um código único no formato <span className="font-mono bg-muted px-1.5 py-0.5 rounded">CIVU-XXXX-XXXX</span>. Apresente esse código no parceiro (loja/site) para validar o desconto.</p></div>
+            <div><b>Posso editar uma ocorrência?</b><p className="text-muted-foreground">Sim. Em "Minhas Ocorrências", enquanto o status for "Em análise" ou "Em andamento", você pode editar título, descrição, endereço, bairro e categoria.</p></div>
+            <div><b>Não estou recebendo notificações</b><p className="text-muted-foreground">Verifique as configurações do navegador ou do dispositivo se instalou o app.</p></div>
             <div><b>Suporte</b><p className="text-muted-foreground">Envie e-mail para <b>contato@civu.app</b> (fictício em modo demo).</p></div>
           </div>
         </DialogContent>
@@ -1497,6 +1632,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [detail, setDetail] = useState(null)
   const [resolveTarget, setResolveTarget] = useState(null)
+  const [editTarget, setEditTarget] = useState(null)
   const [refreshTick, setRefreshTick] = useState(0)
 
   const load = async () => {
@@ -1606,7 +1742,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
               <PopoverContent className="w-80 p-0" align="end">
                 <div className="p-3 border-b flex items-center justify-between">
                   <div className="font-semibold">Notificações</div>
-                  {unreadCount > 0 && <button onClick={markAllRead} className="text-xs text-primary hover:underline">Marcar todas</button>}
+                  {unreadCount > 0 && <button onClick={markAllRead} className="text-xs text-primary hover:underline font-medium">Marcar todas como lidas</button>}
                 </div>
                 <div className="max-h-96 overflow-y-auto">
                   {notifs.length === 0 ? <div className="p-6 text-center text-sm text-muted-foreground">Sem notificações</div> :
@@ -1640,7 +1776,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
         <main className="p-4 md:p-8">
           {view === 'home' && <HomeView stats={stats} issues={issues} user={user} onQuickAction={setView} onOpen={setDetail} />}
           {view === 'new' && <NewIssueForm user={user} onCreated={() => { load(); setView('mine') }} />}
-          {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} onDelete={deleteIssue} />}
+          {view === 'mine' && <MyIssuesView issues={myIssues} user={user} onOpen={setDetail} onResolveClick={setResolveTarget} onStatusChange={updateStatus} onDelete={deleteIssue} onEdit={setEditTarget} />}
           {view === 'feed' && <FeedView issues={filtered} user={user} search={search} setSearch={setSearch} filterCat={filterCat} setFilterCat={setFilterCat} onOpen={setDetail} />}
           {view === 'improvements' && <ImprovementsView onOpen={setDetail} />}
           {view === 'gov' && isGov && <GovPanel user={user} onOpen={setDetail} onResolveClick={setResolveTarget} refreshTick={refreshTick} />}
@@ -1652,6 +1788,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
 
       <IssueDetail issue={detail} user={user} onClose={() => setDetail(null)} onChanged={bumpRefresh} />
       <ResolveDialog issue={resolveTarget} onClose={() => setResolveTarget(null)} onResolved={() => { setResolveTarget(null); bumpRefresh() }} />
+      <EditIssueDialog issue={editTarget} user={user} onClose={() => setEditTarget(null)} onSaved={() => { setEditTarget(null); bumpRefresh() }} />
     </div>
   )
 }
@@ -1701,9 +1838,111 @@ function StatCard({ label, value, icon: Icon, color }) {
     </CardContent></Card>
   )
 }
-function MyIssuesView({ issues, user, onOpen, onResolveClick, onStatusChange, onDelete }) {
-  if (!issues.length) return <Card><CardContent className="py-16 text-center"><ListChecks className="h-12 w-12 mx-auto text-muted-foreground mb-3" /><p className="text-muted-foreground">Nenhuma ocorrência ainda</p></CardContent></Card>
-  return <div className="grid md:grid-cols-2 gap-4">{issues.map(i => <IssueCard key={i.id} issue={i} user={user} owner onOpen={onOpen} onResolveClick={onResolveClick} onStatusChange={onStatusChange} onDelete={onDelete} />)}</div>
+function MyIssuesView({ issues, user, onOpen, onResolveClick, onStatusChange, onDelete, onEdit }) {
+  const [statusFilter, setStatusFilter] = useState('all')
+  const filtered = useMemo(() => {
+    if (statusFilter === 'all') return issues
+    return issues.filter(i => i.status === statusFilter)
+  }, [issues, statusFilter])
+
+  const counts = useMemo(() => ({
+    all: issues.length,
+    'Em análise': issues.filter(i => i.status === 'Em análise').length,
+    'Em andamento': issues.filter(i => i.status === 'Em andamento').length,
+    'Resolvido': issues.filter(i => i.status === 'Resolvido').length,
+    'Cancelado': issues.filter(i => i.status === 'Cancelado').length,
+  }), [issues])
+
+  const filterOptions = [
+    { v: 'all', l: 'Todas', c: counts.all },
+    { v: 'Em análise', l: 'Em análise', c: counts['Em análise'] },
+    { v: 'Em andamento', l: 'Em andamento', c: counts['Em andamento'] },
+    { v: 'Resolvido', l: 'Resolvidas', c: counts['Resolvido'] },
+    { v: 'Cancelado', l: 'Canceladas', c: counts['Cancelado'] },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {filterOptions.map(f => (
+          <button key={f.v} onClick={() => setStatusFilter(f.v)}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition flex items-center gap-1.5 ${statusFilter === f.v ? 'bg-primary text-white' : 'bg-muted hover:bg-accent text-foreground'}`}>
+            {f.l} <span className={`text-xs px-1.5 py-0.5 rounded-full ${statusFilter === f.v ? 'bg-white/25' : 'bg-background/70'}`}>{f.c}</span>
+          </button>
+        ))}
+      </div>
+      {filtered.length === 0 ? (
+        <Card><CardContent className="py-16 text-center"><ListChecks className="h-12 w-12 mx-auto text-muted-foreground mb-3" /><p className="text-muted-foreground">{issues.length === 0 ? 'Nenhuma ocorrência ainda' : 'Nenhuma ocorrência com esse status'}</p></CardContent></Card>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-4">
+          {filtered.map(i => <IssueCard key={i.id} issue={i} user={user} owner onOpen={onOpen} onResolveClick={onResolveClick} onStatusChange={onStatusChange} onDelete={onDelete} onEdit={onEdit} />)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ================= EDIT ISSUE DIALOG =================
+function EditIssueDialog({ issue, user, onClose, onSaved }) {
+  const [form, setForm] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (issue) {
+      setForm({
+        title: issue.title || '',
+        description: issue.description || '',
+        category: issue.category || 'buraco',
+        address: issue.address || '',
+        neighborhood: issue.neighborhood || '',
+        city: issue.city || '',
+        state: issue.state || '',
+      })
+    }
+  }, [issue])
+
+  if (!issue || !form) return null
+
+  const save = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await api(`/issues/${issue.id}/edit`, { method: 'PATCH', body: { ...form, userId: user.id } })
+      toast.success('Ocorrência atualizada')
+      onSaved()
+    } catch (e) { toast.error(e.message) }
+    finally { setSaving(false) }
+  }
+
+  return (
+    <Dialog open={!!issue} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Editar ocorrência</DialogTitle><DialogDescription>Atualize os dados. Localização e status permanecem inalterados.</DialogDescription></DialogHeader>
+        <form onSubmit={save} className="space-y-3">
+          <div><Label>Categoria</Label>
+            <Select value={form.category} onValueChange={v => setForm({ ...form, category: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map(c => <SelectItem key={c.value} value={c.value}><div className="flex items-center gap-2"><c.icon className="h-4 w-4" /> {c.label}</div></SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div><Label>Título</Label><Input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></div>
+          <div><Label>Descrição</Label><Textarea rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></div>
+          <div><Label>Endereço</Label><Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} /></div>
+          <div><Label>Bairro</Label><Input value={form.neighborhood} onChange={e => setForm({ ...form, neighborhood: e.target.value })} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Cidade</Label><Input value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} /></div>
+            <div><Label>Estado</Label><Input value={form.state} onChange={e => setForm({ ...form, state: e.target.value })} maxLength={2} /></div>
+          </div>
+          <Button type="submit" className="w-full" disabled={saving}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Salvar alterações
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
 }
 function FeedView({ issues, user, search, setSearch, filterCat, setFilterCat, onOpen }) {
   return (

@@ -20,6 +20,24 @@ function validatePassword(pwd) {
   return null
 }
 
+// Distância entre dois pontos geográficos (fórmula de Haversine) em metros
+function distanceMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371e3
+  const toRad = (v) => v * Math.PI / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return R * c
+}
+
+// Gera código no formato CIVU-XXXX-XXXX
+function generateRedemptionCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // sem I,O,0,1 para evitar confusão
+  const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
+  return `CIVU-${seg()}-${seg()}`
+}
+
 let cachedClient = null
 async function getDb() {
   if (!cachedClient) {
@@ -117,7 +135,7 @@ async function handleRoute(request, method, segments) {
     const user = await db.collection('users').findOne({ id: userId })
     if (!user) return err('Usuário não encontrado', 404)
     if ((user.points || 0) < reward.cost) return err('Pontos insuficientes', 400)
-    const code = 'CIVU-' + uuidv4().slice(0, 8).toUpperCase()
+    const code = generateRedemptionCode()
     const redemption = {
       id: uuidv4(), userId, rewardId, code,
       title: reward.title, partner: reward.partner, icon: reward.icon,
@@ -237,7 +255,7 @@ async function handleRoute(request, method, segments) {
     if (body.role === 'gov' && !isMaster(target.email)) {
       return err('Sem permissão para ativar Modo Órgão nesta conta', 403)
     }
-    const allowed = ['name', 'phone', 'city', 'state', 'password', 'role', 'orgName']
+    const allowed = ['name', 'phone', 'city', 'state', 'password', 'role', 'orgName', 'avatar']
     const $set = {}
     for (const k of allowed) if (body[k] !== undefined && body[k] !== '') $set[k] = body[k]
     if (Object.keys($set).length === 0) return err('Nada para atualizar')
@@ -269,14 +287,14 @@ async function handleRoute(request, method, segments) {
 
   if (path === '/issues' && method === 'POST') {
     const body = await readBody(request)
-    const { userId, userName, title, description, category, address, city, state, lat, lng, photos, photo } = body
+    const { userId, userName, title, description, category, address, neighborhood, city, state, lat, lng, photos, photo } = body
     if (!userId || !title || !category || lat == null || lng == null) return err('Dados incompletos')
     if (!VALID_CATEGORIES.includes(category)) return err('Categoria inválida', 400)
     const photoList = Array.isArray(photos) && photos.length ? photos.slice(0, 5) : (photo ? [photo] : [])
     const issue = {
       id: uuidv4(), userId, userName: userName || 'Cidadão',
       title, description: description || '', category,
-      address: address || '', city: city || '', state: state || '',
+      address: address || '', neighborhood: neighborhood || '', city: city || '', state: state || '',
       lat: Number(lat), lng: Number(lng),
       photos: photoList, photo: photoList[0] || null,
       photosAfter: [], resolvedBy: '', resolvedAt: null,
@@ -286,8 +304,48 @@ async function handleRoute(request, method, segments) {
       createdAt: new Date().toISOString(),
     }
     await db.collection('issues').insertOne(issue)
-    // Points on create removed - user only earns points when gov resolves the issue
     const { _id, ...safe } = issue
+    return ok({ issue: safe })
+  }
+
+  // NEARBY duplicate detection
+  if (path === '/issues/nearby' && method === 'POST') {
+    const { lat, lng, category, radius } = await readBody(request)
+    if (lat == null || lng == null) return err('lat/lng obrigatórios')
+    const rad = Number(radius) || 100 // metros
+    const filter = { status: { $nin: ['Resolvido', 'Cancelado'] } }
+    if (category) filter.category = category
+    const all = await db.collection('issues').find(filter).toArray()
+    const matches = all
+      .map(i => ({ ...i, distance: distanceMeters(Number(lat), Number(lng), i.lat, i.lng) }))
+      .filter(i => i.distance <= rad)
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 5)
+      .map(({ _id, distance, ...r }) => ({ ...r, distance: Math.round(distance) }))
+    return ok({ matches, radius: rad })
+  }
+
+  // EDIT own issue
+  const editIssueMatch = path.match(/^\/issues\/([^\/]+)\/edit$/)
+  if (editIssueMatch && method === 'PATCH') {
+    const id = editIssueMatch[1]
+    const body = await readBody(request)
+    const { userId } = body
+    if (!userId) return err('userId obrigatório')
+    const issue = await db.collection('issues').findOne({ id })
+    if (!issue) return err('Não encontrado', 404)
+    const user = await db.collection('users').findOne({ id: userId })
+    if (issue.userId !== userId && user?.role !== 'gov') return err('Sem permissão', 403)
+    const allowed = ['title', 'description', 'category', 'address', 'neighborhood', 'city', 'state']
+    const $set = {}
+    for (const k of allowed) if (body[k] !== undefined) $set[k] = body[k]
+    if (Array.isArray(body.photos)) { $set.photos = body.photos.slice(0, 5); $set.photo = body.photos[0] || null }
+    if ($set.category && !VALID_CATEGORIES.includes($set.category)) return err('Categoria inválida')
+    if (Object.keys($set).length === 0) return err('Nada para atualizar')
+    $set.editedAt = new Date().toISOString()
+    await db.collection('issues').updateOne({ id }, { $set })
+    const updated = await db.collection('issues').findOne({ id })
+    const { _id, ...safe } = updated
     return ok({ issue: safe })
   }
 
